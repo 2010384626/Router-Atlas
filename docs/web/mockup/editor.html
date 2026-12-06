@@ -1,0 +1,710 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Route Atlas 编辑器样张</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>
+  // 主题：?theme=dark|light 优先，其次上次的选择，最后跟随系统
+  (function () {
+    var t = new URLSearchParams(location.search).get("theme");
+    try { t = t || localStorage.getItem("ra-mock-theme"); } catch (e) {}
+    if (!t) t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    document.documentElement.dataset.theme = t === "dark" ? "dark" : "light";
+  })();
+</script>
+<style>
+@font-face {
+  font-family: "Geist Variable";
+  src: url("geist-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: block;
+}
+
+/* ───────── 设计令牌（DESIGN.md §2） ───────── */
+:root {
+  --bg: #F4F6FB; --surface: #FFFFFF; --surface-2: #F7F8FC; --surface-sunken: #EEF1F7;
+  --ink: #0F1222; --ink-2: #474D66; --ink-3: #666C86;
+  --line: #E3E7F0; --line-strong: #C5CCDC;
+  --glass-bg: rgba(255,255,255,.82); --glass-line: rgba(255,255,255,.7);
+  --float-line: transparent;
+
+  --brand: #4B5CFF; --brand-hover: #3D4DF0; --on-brand: #FFFFFF;
+  --brand-text: #3A49E0; --brand-tint: #EDEFFF;
+  --success: #0B8457; --warning: #A85A00; --danger: #DC2F45;
+
+  --aurora: linear-gradient(135deg, #4B5CFF 0%, #1D9BF0 52%, #17C27B 100%);
+  --wash:
+    radial-gradient(60% 50% at 18% 0%,  rgba(75,92,255,.16)  0%, transparent 70%),
+    radial-gradient(50% 45% at 82% 4%,  rgba(29,155,240,.14) 0%, transparent 70%),
+    radial-gradient(45% 40% at 50% 12%, rgba(23,194,123,.10) 0%, transparent 70%);
+
+  --day-0: #1D9BF0; --day-0-on: #0F1222; --day-0-text: #0B6FB8; --day-0-tint: #E4F3FD;
+  --day-1: #FF6A3D; --day-1-on: #0F1222; --day-1-text: #C2410C; --day-1-tint: #FFEDE8;
+  --day-2: #9333EA; --day-2-on: #FFFFFF; --day-2-text: #7E22CE; --day-2-tint: #F2E7FC;
+  --day-3: #17C27B; --day-3-on: #0F1222; --day-3-text: #0B7A4B; --day-3-tint: #E3F8EF;
+  --day-4: #FFB224; --day-4-on: #0F1222; --day-4-text: #955800; --day-4-tint: #FFF6E5;
+  --day-5: #F0468F; --day-5-on: #0F1222; --day-5-text: #BE185D; --day-5-tint: #FDE9F2;
+  --day-6: #0FB5AE; --day-6-on: #0F1222; --day-6-text: #0B7570; --day-6-tint: #E2F6F5;
+  --day-7: #64708A; --day-7-on: #FFFFFF; --day-7-text: #4B556B; --day-7-tint: #ECEEF1;
+
+  --peer-0: #CE2C31; --peer-1: #BD4B00; --peer-2: #218358; --peer-3: #008573;
+  --peer-4: #0D74CE; --peer-5: #8145B5; --peer-6: #CA244D; --peer-7: #7D6B4F;
+
+  --font-sans: "Geist Variable", "PingFang SC", "HarmonyOS Sans SC", "MiSans",
+               "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+
+  --shadow-panel:  0 1px 2px rgba(15,18,34,.04), 0 16px 40px -12px rgba(15,18,34,.16);
+  --shadow-pop:    0 1px 2px rgba(15,18,34,.06), 0 10px 28px -8px rgba(15,18,34,.20);
+  --shadow-marker: 0 1px 2px rgba(15,18,34,.25), 0 4px 10px rgba(15,18,34,.18);
+  --shadow-marker-half: 0 1px 2px rgba(15,18,34,.13), 0 4px 10px rgba(15,18,34,.09);
+  --shadow-brand:  0 6px 16px -6px rgba(75,92,255,.55);
+  --shadow-seg:    0 1px 3px rgba(15,18,34,.12);
+
+  --marker-ring: #FFFFFF;
+  --seg-on: var(--surface);
+  --toast-bg: var(--ink); --toast-fg: #FFFFFF; --toast-line: transparent; --toast-action: #9AA4FF;
+
+  /* 地图底图（§4.1） */
+  --map-land: #F3F5F9; --map-water: #CFE4FF; --map-green: #DDF2E1;
+  --map-road: #FFFFFF; --map-road-case: #E6EAF2;
+  --map-main: #FFFFFF; --map-main-case: #D9DFEB;
+  --map-hw: #FDF1D4;   --map-hw-case: #EFDDAA;
+  --map-text: #7A8199; --map-halo: #FFFFFF; --map-water-text: #6C9AD0; --map-metro: #9AA7C7;
+}
+[data-theme="dark"] {
+  --bg: #0B0D14; --surface: #141722; --surface-2: #1B1F2E; --surface-sunken: #0F121B;
+  --ink: #F1F3FA; --ink-2: #B3B9CF; --ink-3: #8A91AB;
+  --line: #252A3C; --line-strong: #3A4160;
+  --glass-bg: rgba(20,23,34,.74); --glass-line: rgba(255,255,255,.08);
+  --float-line: var(--line);
+
+  --brand-hover: #5362FF; --brand-text: #9AA4FF; --brand-tint: #202653;
+  --success: #34D399; --warning: #FBBF24; --danger: #FF6B7A;
+
+  --wash:
+    radial-gradient(60% 50% at 18% 0%,  rgba(75,92,255,.22)  0%, transparent 70%),
+    radial-gradient(50% 45% at 82% 4%,  rgba(29,155,240,.16) 0%, transparent 70%),
+    radial-gradient(45% 40% at 50% 12%, rgba(23,194,123,.10) 0%, transparent 70%);
+
+  --day-0-text: #4DB8FF; --day-0-tint: #16314B;
+  --day-1-text: #FF8A65; --day-1-tint: #432827;
+  --day-2-text: #C084FC; --day-2-tint: #2D1D4A;
+  --day-3-text: #34D399; --day-3-tint: #153934;
+  --day-4-text: #FFC24D; --day-4-tint: #433622;
+  --day-5-text: #FF7AB2; --day-5-tint: #402038;
+  --day-6-text: #2DD4CC; --day-6-tint: #13373E;
+  --day-7-text: #A7B0C6; --day-7-tint: #242937;
+
+  --shadow-panel:  0 1px 2px rgba(0,0,0,.09), 0 16px 40px -12px rgba(0,0,0,.36);
+  --shadow-pop:    0 1px 2px rgba(0,0,0,.13), 0 10px 28px -8px rgba(0,0,0,.44);
+  --shadow-marker: 0 1px 2px rgba(0,0,0,.55), 0 4px 10px rgba(0,0,0,.40);
+  --shadow-marker-half: 0 1px 2px rgba(0,0,0,.28), 0 4px 10px rgba(0,0,0,.20);
+  --shadow-seg:    0 1px 3px rgba(0,0,0,.30);
+
+  --marker-ring: var(--bg);
+  --seg-on: var(--surface-2);
+  --toast-bg: var(--surface-2); --toast-fg: var(--ink); --toast-line: var(--line-strong); --toast-action: var(--brand-text);
+
+  --map-land: #12151F; --map-water: #0D2137; --map-green: #12261D;
+  --map-road: #232838; --map-road-case: #12151F;
+  --map-main: #2C3246; --map-main-case: #12151F;
+  --map-hw: #3A3550;   --map-hw-case: #12151F;
+  --map-text: #7F87A3; --map-halo: #12151F; --map-water-text: #45709F; --map-metro: #4B5678;
+}
+
+/* ───────── 基础 ───────── */
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; }
+body {
+  font: 400 15px/22px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  background: var(--map-land);
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+body, body * { transition: background-color .2s, border-color .2s, color .2s, fill .2s, stroke .2s; }
+button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; }
+.ic { display: block; flex: none; }
+.aur { stroke: url(#aurora); }
+.grow { flex: 1; min-width: 0; }
+.ell { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.glass {
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-line);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6);
+  backdrop-filter: blur(20px) saturate(1.6);
+  box-shadow: var(--shadow-panel);
+}
+.ib {
+  width: 32px; height: 32px; border-radius: 999px; flex: none;
+  display: grid; place-items: center; color: var(--ink-2);
+}
+.ib:hover { background: var(--surface-2); }
+.ib.sm { width: 28px; height: 28px; }
+.ib.off { opacity: .4; pointer-events: none; }
+.btn {
+  height: 36px; padding: 0 16px; border-radius: 999px; flex: none;
+  display: inline-flex; align-items: center; gap: 6px;
+  font: 600 13px/18px var(--font-sans); white-space: nowrap;
+}
+.btn.primary { background: var(--brand); color: var(--on-brand); box-shadow: var(--shadow-brand); }
+.btn.primary:hover { background: var(--brand-hover); }
+.btn.tint { background: var(--brand-tint); color: var(--brand-text); }
+.btn:active, .ib:active, .nav:active { transform: scale(.97); }
+
+/* ───────── 地图 ───────── */
+.stage {
+  position: absolute; width: 3200px; height: 2000px;
+  left: calc(396px + (100vw - 396px) / 2 - 1600px);
+  top: calc(50vh - 1000px);
+}
+.base { position: absolute; inset: 0; }
+.m-land  { fill: var(--map-land); }
+.m-green { fill: var(--map-green); }
+.m-water { fill: var(--map-water); }
+.m-river { fill: none; stroke: var(--map-water); stroke-linecap: round; stroke-linejoin: round; }
+.m-road  { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.m-min   { stroke: var(--map-road); stroke-width: 2.5; }
+.m-min-c { stroke: var(--map-road-case); stroke-width: 4.5; }
+.m-sec   { stroke: var(--map-road); stroke-width: 5; }
+.m-sec-c { stroke: var(--map-road-case); stroke-width: 7; }
+.m-main  { stroke: var(--map-main); stroke-width: 8; }
+.m-main-c{ stroke: var(--map-main-case); stroke-width: 10; }
+.m-hw    { stroke: var(--map-hw); stroke-width: 8; }
+.m-hw-c  { stroke: var(--map-hw-case); stroke-width: 10.5; }
+.m-t {
+  font: 500 11px var(--font-sans); fill: var(--map-text); text-anchor: middle;
+  paint-order: stroke; stroke: var(--map-halo); stroke-width: 3px; stroke-linejoin: round;
+}
+.m-t.d { font-size: 13px; font-weight: 600; letter-spacing: .3em; }
+.m-t.w { fill: var(--map-water-text); font-style: italic; }
+.m-t.s { text-anchor: start; font-size: 10px; }
+.m-metro { fill: var(--map-metro); stroke: var(--map-halo); stroke-width: 1.5; }
+.rt, .rt-c { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.rt   { stroke: var(--c);  stroke-width: 5; }
+.rt-c { stroke: var(--tx); stroke-width: 7; }
+
+/* 标记（§4.2） */
+.mk { position: absolute; width: 0; height: 0; z-index: 1; }
+.mk[data-sel] { z-index: 5; }
+.mk:hover, .mk[data-hover] { z-index: 6; }
+.mk-dot {
+  position: absolute; left: -16px; top: -16px; width: 32px; height: 32px; z-index: 2;
+  border-radius: 50%; background: var(--c); color: var(--on);
+  border: 2.5px solid var(--marker-ring);
+  box-shadow: 0 0 0 1px var(--tx), var(--shadow-marker);
+  display: grid; place-items: center;
+  font: 700 13px/1 var(--font-sans); cursor: pointer;
+  transition: transform .18s cubic-bezier(.2,.8,.2,1), background-color .2s, border-color .2s;
+}
+.mk:hover .mk-dot, .mk[data-hover] .mk-dot { transform: scale(1.08); }
+.mk[data-sel] .mk-dot { transform: scale(1.18); }
+.mk[data-sel]::before {
+  content: ""; position: absolute; left: -26px; top: -26px; width: 52px; height: 52px;
+  border-radius: 50%; background: color-mix(in srgb, var(--c) 28%, transparent);
+}
+.mk[data-peer] .mk-dot { box-shadow: 0 0 0 1px var(--tx), 0 0 0 3px var(--peer), var(--shadow-marker); }
+.mk-peer {
+  position: absolute; left: 7px; top: -22px; width: 14px; height: 14px; z-index: 3;
+  border-radius: 50%; background: var(--peer); box-shadow: 0 0 0 1.5px var(--marker-ring);
+}
+.mk-day {
+  position: absolute; left: 10px; top: -13px; height: 26px; z-index: 1;
+  padding: 0 8px 0 10px; border-radius: 999px; white-space: nowrap;
+  background: var(--c); color: var(--on); border: 2px solid var(--marker-ring);
+  font: 700 11px/22px var(--font-sans); cursor: pointer;
+  box-shadow: var(--shadow-marker-half);
+}
+.mk-tip {
+  position: absolute; left: 0; bottom: 26px; transform: translateX(-50%) translateY(4px);
+  padding: 4px 10px; border-radius: 999px; white-space: nowrap;
+  font: 500 12px/16px var(--font-sans); color: var(--ink);
+  opacity: 0; pointer-events: none; box-shadow: var(--shadow-pop);
+  transition: opacity .12s, transform .2s cubic-bezier(.2,.8,.2,1);
+}
+.mk:hover .mk-tip, .mk[data-hover] .mk-tip { opacity: 1; transform: translateX(-50%); }
+.mk-pool {
+  position: absolute; left: -7px; top: -7px; width: 14px; height: 14px; border-radius: 50%;
+  background: var(--surface); border: 2px solid var(--ink-3); box-shadow: var(--shadow-marker-half);
+  cursor: pointer;
+}
+.mk.pool .mk-tip { bottom: 14px; }
+
+/* ───────── 地图上的毛玻璃控件（§3.1） ───────── */
+.search {
+  position: absolute; top: 16px; left: calc(396px + (100vw - 396px) / 2); transform: translateX(-50%);
+  width: 420px; height: 48px; border-radius: 999px; z-index: 10;
+  display: flex; align-items: center; gap: 10px; padding: 0 18px; color: var(--ink-3);
+}
+.topright {
+  position: absolute; top: 16px; right: 16px; height: 48px; padding: 5px; border-radius: 999px; z-index: 10;
+  display: flex; align-items: center; gap: 8px;
+}
+.avs { display: flex; padding: 0 2px 0 4px; }
+.av {
+  width: 30px; height: 30px; border-radius: 50%; margin-left: -8px;
+  background: var(--peer); color: #FFFFFF; text-align: center;
+  font: 600 12px/30px var(--font-sans); box-shadow: 0 0 0 2px var(--surface);
+}
+.av:first-child { margin-left: 0; }
+.topright .ib { width: 36px; height: 36px; }
+.ctrl {
+  position: absolute; right: 16px; bottom: 16px; width: 44px; padding: 3px; border-radius: 999px; z-index: 10;
+  display: flex; flex-direction: column; align-items: center;
+}
+.ctrl button { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; color: var(--ink-2); }
+.ctrl button:hover { background: var(--surface-2); }
+.ctrl hr { width: 20px; height: 1px; border: 0; background: var(--line); }
+[data-theme="light"] .t-sun, [data-theme="dark"] .t-moon { display: none; }
+
+.toast {
+  position: absolute; bottom: 24px; left: calc(396px + (100vw - 396px) / 2); transform: translateX(-50%);
+  padding: 10px 16px; border-radius: 999px; z-index: 60; white-space: nowrap;
+  background: var(--toast-bg); color: var(--toast-fg); border: 1px solid var(--toast-line);
+  box-shadow: var(--shadow-pop);
+  display: flex; align-items: center; gap: 8px; font: 500 13px/18px var(--font-sans);
+}
+.toast button { color: var(--toast-action); font: 600 13px/18px var(--font-sans); margin-left: 8px; }
+
+/* ───────── 行程面板（§4.3） ───────── */
+.panel {
+  position: absolute; left: 16px; top: 16px; bottom: 16px; width: 380px; z-index: 20;
+  background: var(--surface); border-radius: 24px; border: 1px solid var(--float-line);
+  box-shadow: var(--shadow-panel);
+  display: flex; flex-direction: column; overflow: hidden;
+}
+.panel-wash {
+  position: absolute; inset: 0 0 auto 0; height: 120px; pointer-events: none;
+  background: var(--wash);
+  -webkit-mask-image: linear-gradient(#000, transparent); mask-image: linear-gradient(#000, transparent);
+}
+.topbar { height: 56px; flex: none; position: relative; display: flex; align-items: center; padding: 0 12px; }
+.title { font: 600 20px/28px var(--font-sans); margin-left: 6px; }
+.sync { width: 8px; height: 8px; border-radius: 50%; background: var(--success); flex: none; margin: 0 8px; }
+.list { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 8px 8px; position: relative; scrollbar-width: none; }
+.list::-webkit-scrollbar { display: none; }
+.bottombar { height: 56px; flex: none; border-top: 1px solid var(--line); display: flex; align-items: center; gap: 4px; padding: 0 12px; }
+
+.sec + .sec { margin-top: 8px; }
+.dayhead { height: 48px; border-radius: 16px; padding: 0 8px; display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.dayhead:hover { background: var(--surface-2); }
+.daybadge {
+  height: 24px; padding: 0 10px; border-radius: 999px; flex: none; white-space: nowrap;
+  background: var(--c); color: var(--on); font: 700 12px/24px var(--font-sans);
+}
+.daybadge.pool { background: var(--surface-sunken); color: var(--ink-2); font-weight: 600; }
+.dayname { font: 600 15px/22px var(--font-sans); }
+.daytotal { font: 400 12px/16px var(--font-sans); color: var(--ink-2); white-space: nowrap; flex: none; }
+.dayacts { display: flex; flex: none; margin-left: -4px; }
+.sec.closed .chev { transform: rotate(-90deg); }
+
+/* 站点卡片（§4.4） */
+.card { border-radius: 16px; position: relative; }
+.card:hover, .card[data-hover] { background: var(--surface-2); }
+.card.sel { background: var(--tint); }
+.card.pool.sel { background: var(--brand-tint); }
+.card.peer { box-shadow: inset 0 0 0 1.5px var(--peer); }
+.card-row { height: 56px; display: flex; align-items: center; padding: 0 8px 0 12px; cursor: pointer; }
+.grip { width: 16px; margin-right: 8px; flex: none; color: var(--ink-3); opacity: 0; cursor: grab; }
+.card:hover .grip { opacity: 1; }
+.badge {
+  width: 26px; height: 26px; border-radius: 50%; flex: none; margin-right: 12px; text-align: center;
+  background: var(--c); color: var(--on); font: 700 13px/26px var(--font-sans);
+}
+.card.sel .badge { box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 30%, transparent); }
+.hollow { width: 26px; height: 26px; flex: none; margin-right: 12px; display: grid; place-items: center; }
+.hollow::before { content: ""; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--ink-3); }
+.name { font: 600 15px/22px var(--font-sans); }
+.noteic { color: var(--ink-3); margin-left: 6px; }
+.nav {
+  width: 32px; height: 32px; border-radius: 50%; flex: none; margin-left: 8px;
+  display: grid; place-items: center; background: var(--brand-tint); color: var(--brand-text);
+}
+.nav .ic { fill: currentColor; transform: translate(-1px, 1px); }
+.nav:hover, .card.sel .nav { background: var(--brand); color: var(--on-brand); box-shadow: var(--shadow-brand); }
+.more { visibility: hidden; margin-left: 2px; }
+.card:hover .more, .card.sel .more { visibility: visible; }
+.peer-av {
+  position: absolute; top: -6px; right: 14px; width: 16px; height: 16px; border-radius: 50%; text-align: center;
+  background: var(--peer); color: #FFFFFF; font: 600 9px/16px var(--font-sans); box-shadow: 0 0 0 2px var(--surface);
+}
+
+.dots {
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--c) 45%, transparent) 1px, transparent 1.3px);
+  background-size: 2px 6px; background-repeat: repeat-y;
+}
+.card-more { padding: 0 12px 12px 74px; position: relative; }
+.card-more > .dots { position: absolute; left: 48px; top: -8px; bottom: 0; width: 2px; }
+.addr { font: 400 12px/16px var(--font-sans); color: var(--ink-2); }
+.note {
+  margin-top: 8px; padding: 8px 10px; border-radius: 10px;
+  background: var(--surface); border: 1px solid var(--line); font: 400 15px/22px var(--font-sans);
+}
+.leg {
+  height: 24px; position: relative; z-index: 1; padding-left: 74px;
+  display: flex; align-items: center; gap: 5px;
+  font: 400 12px/16px var(--font-sans); color: var(--ink-3);
+}
+.leg > .dots { position: absolute; left: 48px; top: -11px; bottom: -11px; width: 2px; }
+.card.open + .leg > .dots { top: 0; }
+
+.dayfoot { display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 4px 36px; }
+.seg { display: flex; height: 28px; padding: 3px; border-radius: 999px; background: var(--surface-sunken); }
+.seg button { width: 30px; height: 22px; border-radius: 999px; display: grid; place-items: center; color: var(--ink-3); }
+.seg button.on { background: var(--seg-on); color: var(--ink); box-shadow: var(--shadow-seg); }
+.optimize {
+  height: 32px; padding: 0 12px 0 10px; border-radius: 999px; position: relative;
+  background: var(--surface); display: flex; align-items: center; gap: 6px;
+  font: 500 13px/18px var(--font-sans);
+}
+.optimize::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; opacity: .4;
+  background: var(--aurora);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+  transition: opacity .2s;
+}
+.optimize:hover::before { opacity: 1; }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="aurora" gradientUnits="userSpaceOnUse" x1="2" y1="2" x2="22" y2="22">
+      <stop offset="0" stop-color="#4B5CFF"/><stop offset=".52" stop-color="#1D9BF0"/><stop offset="1" stop-color="#17C27B"/>
+    </linearGradient>
+  </defs>
+</svg>
+
+<!-- 地图 -->
+<div class="stage">
+  <svg class="base" id="base" width="3200" height="2000" viewBox="-1509 -960 3200 2000"></svg>
+  <div id="mks"></div>
+</div>
+
+<!-- 搜索胶囊 -->
+<div class="search glass">
+  <i data-i="search" data-s="18"></i>
+  <span>搜索地点，或粘贴多个地名</span>
+</div>
+
+<!-- 右上：协作者 + 分享 + 更多 -->
+<div class="topright glass">
+  <div class="avs">
+    <span class="av" style="--peer:var(--peer-6)" title="林夕">林</span>
+    <span class="av" style="--peer:var(--peer-2)" title="周周">周</span>
+    <span class="av" style="--peer:var(--peer-5)" title="Kai">K</span>
+  </div>
+  <button class="btn primary"><i data-i="share" data-s="14"></i>分享</button>
+  <button class="ib" aria-label="更多"><i data-i="more" data-s="18"></i></button>
+</div>
+
+<!-- 右下：地图控件 -->
+<div class="ctrl glass">
+  <button aria-label="放大"><i data-i="plus" data-s="18"></i></button><hr>
+  <button aria-label="缩小"><i data-i="minus" data-s="18"></i></button><hr>
+  <button aria-label="定位到我"><i data-i="locate" data-s="18"></i></button><hr>
+  <button aria-label="看全部"><i data-i="maximize" data-s="18"></i></button><hr>
+  <button id="theme" aria-label="切换主题">
+    <span class="t-moon"><i data-i="moon" data-s="18"></i></span>
+    <span class="t-sun"><i data-i="sun" data-s="18"></i></span>
+  </button>
+</div>
+
+<!-- Toast -->
+<div class="toast">
+  <i data-i="wand" data-s="16" data-c="aur"></i>
+  <span>已重排 · 少走 1.2 km · 省 15 分钟</span>
+  <button>撤销</button>
+</div>
+
+<!-- 行程面板 -->
+<aside class="panel">
+  <div class="panel-wash"></div>
+  <header class="topbar">
+    <button class="ib" aria-label="回到首页"><i data-i="arrow-left" data-s="18"></i></button>
+    <h1 class="title ell">成都三日</h1>
+    <span class="sync" title="已同步"></span>
+    <span class="grow"></span>
+    <button class="ib" aria-label="收起面板"><i data-i="panel-close" data-s="18"></i></button>
+  </header>
+  <div class="list" id="list"></div>
+  <footer class="bottombar">
+    <button class="btn tint"><i data-i="plus" data-s="14"></i>添加一天</button>
+    <span class="grow"></span>
+    <button class="ib" aria-label="撤销"><i data-i="undo" data-s="18"></i></button>
+    <button class="ib off" aria-label="重做"><i data-i="redo" data-s="18"></i></button>
+  </footer>
+</aside>
+
+<script>
+/* ───────── 图标（lucide 的路径） ───────── */
+const P = {
+  "arrow-left": '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
+  "panel-close": '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/>',
+  search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+  share: '<path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="m16 6-4-4-4 4"/><path d="M12 2v13"/>',
+  more: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+  plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+  minus: '<path d="M5 12h14"/>',
+  locate: '<path d="M2 12h3"/><path d="M19 12h3"/><path d="M12 2v3"/><path d="M12 19v3"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3"/>',
+  maximize: '<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>',
+  moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
+  navigation: '<polygon points="3 11 22 2 13 21 11 13 3 11"/>',
+  grip: '<circle cx="9" cy="12" r="1"/><circle cx="9" cy="5" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="19" r="1"/>',
+  note: '<path d="M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8Z"/><path d="M15 3v4a2 2 0 0 0 2 2h4"/>',
+  chevron: '<path d="m6 9 6 6 6-6"/>',
+  car: '<path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/>',
+  walk: '<path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z"/><path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z"/><path d="M16 17h4"/><path d="M4 13h4"/>',
+  bike: '<circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/>',
+  wand: '<path d="m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72"/><path d="m14 7 3 3"/><path d="M5 6v4"/><path d="M19 14v4"/><path d="M10 2v2"/><path d="M7 8H3"/><path d="M21 16h-4"/><path d="M11 3H9"/>',
+  undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/>',
+  redo: '<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13"/>',
+};
+const ic = (n, s = 16, cls = "") =>
+  `<svg class="ic ${cls}" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n]}</svg>`;
+
+/* ───────── 示例数据（坐标以天府广场为原点，约 95px = 1km） ───────── */
+const days = [
+  { n: 1, c: 0, name: "老城漫步", total: "43 分钟 · 3.3 km", km: "3.3 km", mode: "walk", open: true, stops: [
+    { name: "宽窄巷子", p: [-111, -64], leg: "13 分钟 · 1.0 km" },
+    { name: "人民公园", p: [-75, -1], sel: true, addr: "成都市青羊区少城路 12 号", note: "鹤鸣茶社喝盖碗茶，靠湖的位置要早点去占。", leg: "12 分钟 · 0.9 km" },
+    { name: "天府广场", p: [0, 0], leg: "18 分钟 · 1.4 km" },
+    { name: "春熙路", p: [107, 31], note: "晚饭在这边解决", peer: { c: 6, ch: "林" } },
+  ]},
+  { n: 2, c: 1, name: "草堂与武侯祠", total: "26 分钟 · 8.6 km", km: "8.6 km", mode: "car", open: false, stops: [
+    { name: "杜甫草堂", p: [-362, -22] }, { name: "青羊宫", p: [-225, -48] },
+    { name: "武侯祠", p: [-161, 120] }, { name: "玉林路", p: [-70, 298] },
+  ]},
+  { n: 3, c: 2, name: "城北与东郊", total: "22 分钟 · 7.4 km", km: "7.4 km", mode: "car", open: false, stops: [
+    { name: "文殊院", p: [66, -185] }, { name: "望平街", p: [221, -48] }, { name: "东郊记忆", p: [521, -112] },
+  ]},
+];
+const pool = [
+  { name: "九眼桥", p: [212, 183] },
+  { name: "望江楼公园", p: [272, 250] },
+  { name: "建设路小吃街", p: [358, -150] },
+];
+const dv = c => `--c:var(--day-${c});--on:var(--day-${c}-on);--tx:var(--day-${c}-text);--tint:var(--day-${c}-tint)`;
+
+/* ───────── 行程列表 ───────── */
+function cardHtml(s, i, d) {
+  const id = d ? `d${d.n}s${i}` : `p${i}`;
+  const cls = ["card", d ? "" : "pool", s.sel ? "sel open" : "", s.peer ? "peer" : ""].join(" ");
+  const peer = s.peer ? ` style="--peer:var(--peer-${s.peer.c})"` : "";
+  return `<div class="${cls}" data-id="${id}"${peer}>
+    <div class="card-row">
+      <span class="grip">${ic("grip", 16)}</span>
+      ${d ? `<span class="badge">${i + 1}</span>` : `<span class="hollow"></span>`}
+      <span class="name ell">${s.name}</span>
+      ${s.note ? `<span class="noteic">${ic("note", 14)}</span>` : ""}
+      <span class="grow"></span>
+      <button class="nav" aria-label="导航到 ${s.name}">${ic("navigation", 16)}</button>
+      <button class="ib sm more" aria-label="更多">${ic("more", 16)}</button>
+    </div>
+    ${s.sel ? `<div class="card-more">${s.leg ? `<span class="dots"></span>` : ""}
+      <div class="addr">${s.addr}</div><div class="note">${s.note}</div></div>` : ""}
+    ${s.peer ? `<span class="peer-av">${s.peer.ch}</span>` : ""}
+  </div>
+  ${s.leg ? `<div class="leg"><span class="dots"></span>${ic(d.mode, 12)}<span>${s.leg}</span></div>` : ""}`;
+}
+document.getElementById("list").innerHTML =
+  days.map(d => `<section class="sec ${d.open ? "" : "closed"}" style="${dv(d.c)}">
+    <div class="dayhead">
+      <span class="daybadge">Day ${d.n}</span>
+      <span class="dayname ell">${d.name}</span>
+      <span class="grow"></span>
+      <span class="daytotal">${d.total}</span>
+      <span class="dayacts">
+        <button class="ib sm" aria-label="更多">${ic("more", 16)}</button>
+        <button class="ib sm chev" aria-label="折叠">${ic("chevron", 16)}</button>
+      </span>
+    </div>
+    ${d.open ? d.stops.map((s, i) => cardHtml(s, i, d)).join("") + `
+    <div class="dayfoot">
+      <div class="seg">${["car", "walk", "bike"].map(m => `<button class="${m === d.mode ? "on" : ""}">${ic(m, 14)}</button>`).join("")}</div>
+      <button class="optimize">${ic("wand", 14, "aur")}智能排序</button>
+    </div>` : ""}
+  </section>`).join("") +
+  `<section class="sec">
+    <div class="dayhead">
+      <span class="daybadge pool">待安排</span>
+      <span class="grow"></span>
+      <span class="daytotal">${pool.length}</span>
+      <span class="dayacts"><button class="ib sm chev" aria-label="折叠">${ic("chevron", 16)}</button></span>
+    </div>
+    ${pool.map((s, i) => cardHtml(s, i, null)).join("")}
+  </section>`;
+
+document.querySelectorAll("[data-i]").forEach(e => { e.outerHTML = ic(e.dataset.i, +e.dataset.s || 16, e.dataset.c || ""); });
+
+/* ───────── 示意底图（真实产品里是腾讯地图，这里按 §4.1 的配色手绘） ───────── */
+function rng(seed) {
+  return () => {
+    seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const f = n => Math.round(n * 10) / 10;
+const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+function smooth(pts) {
+  let d = `M${f(pts[0][0])} ${f(pts[0][1])}`;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const m = mid(pts[i], pts[i + 1]);
+    d += `Q${f(pts[i][0])} ${f(pts[i][1])} ${f(m[0])} ${f(m[1])}`;
+  }
+  const l = pts[pts.length - 1];
+  return d + `L${f(l[0])} ${f(l[1])}`;
+}
+const ell = (cx, cy, rx, ry) => `M${cx - rx} ${cy}a${rx} ${ry} 0 1 0 ${2 * rx} 0a${rx} ${ry} 0 1 0 ${-2 * rx} 0Z`;
+function blob(cx, cy, rx, ry, seed, n = 9) {
+  const r = rng(seed), pts = [];
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2, k = 0.8 + r() * 0.36;
+    pts.push([cx + Math.cos(a) * rx * k, cy + Math.sin(a) * ry * k]);
+  }
+  const s = mid(pts[n - 1], pts[0]);
+  let d = `M${f(s[0])} ${f(s[1])}`;
+  for (let i = 0; i < n; i++) {
+    const m = mid(pts[i], pts[(i + 1) % n]);
+    d += `Q${f(pts[i][0])} ${f(pts[i][1])} ${f(m[0])} ${f(m[1])}`;
+  }
+  return d + "Z";
+}
+function grid(seed, min, max, ext, keep) {
+  const r = rng(seed);
+  const mk = () => { const a = []; let x = -ext; while (x < ext) { a.push(x); x += min + r() * (max - min); } return a; };
+  const U = mk(), V = mk();
+  let minor = "", sec = "";
+  U.forEach((u, i) => {
+    if (i % 4 === 1) { sec += `M${f(u)} ${-ext}V${ext}`; return; }
+    for (let j = 0; j < V.length - 1; j++) if (r() < keep) minor += `M${f(u)} ${f(V[j])}V${f(V[j + 1])}`;
+  });
+  V.forEach((v, i) => {
+    if (i % 4 === 2) { sec += `M${-ext} ${f(v)}H${ext}`; return; }
+    for (let j = 0; j < U.length - 1; j++) if (r() < keep) minor += `M${f(U[j])} ${f(v)}H${f(U[j + 1])}`;
+  });
+  return { minor, sec };
+}
+
+const ring1 = ell(10, 10, 268, 262);
+const gIn = grid(11, 40, 66, 340, 0.82), gOut = grid(23, 66, 112, 2300, 0.78);
+
+const greens = [
+  [-75, 2, 46, 34, 1], [-362, -5, 112, 72, 2], [-232, -34, 48, 32, 3], [-212, 38, 34, 24, 4],
+  [-168, 128, 54, 40, 5], [66, -192, 34, 26, 6], [306, 262, 44, 36, 7], [345, -92, 40, 30, 8],
+  [690, 70, 84, 62, 9], [330, -520, 76, 54, 10], [340, 345, 52, 40, 11], [-560, -150, 64, 46, 12],
+  [100, -800, 120, 70, 13], [1250, 250, 130, 96, 14], [-40, 900, 110, 60, 15], [-760, 330, 90, 60, 16],
+  [-980, -420, 120, 80, 17], [900, -620, 100, 70, 18], [-1150, 560, 110, 70, 19], [1300, 760, 120, 80, 20],
+  [-520, 720, 70, 48, 21], [760, 560, 76, 50, 22],
+].map(a => blob(...a)).join("");
+const lakes = [[-380, 14, 34, 16, 31], [-70, 6, 16, 9, 32], [1262, 262, 70, 44, 33], [-40, 905, 64, 28, 34], [694, 78, 26, 16, 35]]
+  .map(a => blob(...a)).join("");
+
+const rivers = [
+  [16, smooth([[-1600, -150], [-700, -60], [-380, -10], [-260, 40], [-120, 78], [20, 106], [140, 112], [198, 122]])],                 // 南河
+  [16, smooth([[-900, -900], [-420, -420], [-200, -290], [-60, -250], [90, -235], [190, -170], [246, -60], [238, 40], [200, 122]])], // 府河
+  [20, smooth([[200, 122], [208, 150], [222, 195], [262, 262], [360, 420], [520, 700], [700, 1040]])],                                // 锦江
+  [10, smooth([[450, -960], [470, -520], [455, -250], [470, -60], [520, 140], [500, 420], [560, 1040]])],                             // 沙河
+];
+
+const mains = [
+  smooth([[6, -1000], [3, -300], [0, 0], [-4, 400], [-10, 1100]]),                                   // 人民路
+  smooth([[-1600, -70], [-700, -52], [-300, -40], [0, -34], [300, -22], [700, 10], [1750, 60]]),     // 蜀都大道
+  ring1,                                                                                             // 一环路
+  smooth([[150, -215], [420, -520], [800, -960]]),
+  smooth([[0, 30], [110, 55], [215, 105], [470, 235], [900, 430], [1700, 760]]),
+  smooth([[-190, 150], [-420, 330], [-800, 640], [-1500, 1050]]),
+  smooth([[-180, -200], [-420, -430], [-820, -800], [-1100, -960]]),
+  smooth([[120, 240], [180, 520], [230, 1040]]),
+  smooth([[268, -60], [520, -110], [900, -180], [1700, -260]]),
+  smooth([[-268, 40], [-520, 60], [-900, 120], [-1600, 200]]),
+].join("");
+const hws = [
+  ell(20, 15, 452, 425), ell(30, 20, 800, 770),
+  smooth([[-60, 440], [-180, 760], [-330, 1040]]),
+  smooth([[560, -560], [900, -820], [1100, -960]]),
+].join("");
+
+const T = (x, y, s, cls = "", rot = 0) =>
+  `<text class="m-t ${cls}" x="${x}" y="${y}"${rot ? ` transform="rotate(${rot} ${x} ${y})"` : ""}>${s}</text>`;
+const metro = [[-4, -96, "骡马市"], [-3, 186, "省体育馆"], [4, -330, "火车北站"], [226, 72, "东门大桥"], [-150, -37, "通惠门"],
+  [-5, 292, "倪家桥"], [318, 96, "牛王庙"], [500, -2, "万年场"], [-430, -46, "清江西路"], [-6, 440, "桐梓林"]]
+  .map(([x, y, s]) => `<rect class="m-metro" x="${x - 5}" y="${y - 5}" width="10" height="10" rx="3"/>${T(x + 9, y + 3.5, s, "s")}`).join("");
+const labels = [
+  T(-470, -260, "青羊区", "d"), T(-250, -600, "金牛区", "d"), T(600, -400, "成华区", "d"), T(420, 150, "锦江区", "d"),
+  T(-380, 380, "武侯区", "d"), T(120, 640, "高新区", "d"), T(1050, 40, "龙泉驿区", "d"),
+  T(-560, -62, "蜀都大道"), T(650, -2, "蜀都大道"), T(12, 222, "人民南路", "", 90), T(18, -420, "人民北路", "", 90),
+  T(206, -192, "一环路", "", 44), T(-204, 190, "一环路", "", 42), T(352, -296, "二环高架", "", 46), T(-330, 318, "二环高架", "", 44),
+  T(600, -520, "三环路", "", 48), T(700, 318, "东大街", "", 24), T(-520, 420, "武侯大道", "", -38),
+  T(-246, 62, "南河", "w", 18), T(-130, -252, "府河", "w", 10), T(330, 392, "锦江", "w", 58), T(486, -330, "沙河", "w", 86),
+  T(-366, 48, "浣花溪公园"), T(345, -70, "新华公园"), T(690, 112, "塔子山公园"), T(330, -500, "成都动物园"),
+  T(340, 372, "东湖公园"), T(-560, -130, "金沙遗址"), T(1250, 318, "青龙湖湿地公园"), T(100, -780, "凤凰山公园"),
+].join("");
+
+function arc(a, b, k = 0.18) {
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  return `Q${f((a[0] + b[0]) / 2 - dy * k)} ${f((a[1] + b[1]) / 2 + dx * k)} ${b[0]} ${b[1]}`;
+}
+const routes = days.map(d => {
+  const path = `M${d.stops[0].p.join(" ")}` + d.stops.slice(1).map((s, i) => arc(d.stops[i].p, s.p)).join("");
+  return `<g style="${dv(d.c)}"><path class="rt-c" d="${path}"/><path class="rt" d="${path}"/></g>`;
+}).join("");
+
+const road = (cls, d) => `<path class="m-road m-${cls}-c" d="${d}"/><path class="m-road m-${cls}" d="${d}"/>`;
+document.getElementById("base").innerHTML = `
+  <defs>
+    <clipPath id="cin"><path d="${ring1}"/></clipPath>
+    <clipPath id="cout"><path clip-rule="evenodd" d="M-2400-2400H2400V2400H-2400Z${ring1}"/></clipPath>
+  </defs>
+  <rect class="m-land" x="-1509" y="-960" width="3200" height="2000"/>
+  <g clip-path="url(#cout)"><g transform="rotate(-8)">${road("min", gOut.minor)}${road("sec", gOut.sec)}</g></g>
+  <g clip-path="url(#cin)"><g transform="rotate(-28)">${road("min", gIn.minor)}${road("sec", gIn.sec)}</g></g>
+  <path class="m-green" d="${greens}"/>
+  <path class="m-water" d="${lakes}"/>
+  ${rivers.map(([w, d]) => `<path class="m-river" stroke-width="${w}" d="${d}"/>`).join("")}
+  ${road("main", mains)}
+  ${road("hw", hws)}
+  ${routes}
+  ${metro}${labels}`;
+
+/* ───────── 标记 ───────── */
+const at = p => `left:${1509 + p[0]}px;top:${960 + p[1]}px`;
+document.getElementById("mks").innerHTML =
+  days.map(d => d.stops.map((s, i) => `
+    <div class="mk" data-id="d${d.n}s${i}" ${s.sel ? "data-sel" : ""} ${s.peer ? "data-peer" : ""}
+         style="${at(s.p)};${dv(d.c)}${s.peer ? `;--peer:var(--peer-${s.peer.c})` : ""}">
+      ${i === 0 ? `<span class="mk-day">Day ${d.n} · ${d.km}</span>` : ""}
+      <span class="mk-dot">${i + 1}</span>
+      ${s.peer ? `<span class="mk-peer"></span>` : ""}
+      <span class="mk-tip glass">${s.name}</span>
+    </div>`).join("")).join("") +
+  pool.map((s, i) => `
+    <div class="mk pool" data-id="p${i}" style="${at(s.p)}">
+      <span class="mk-pool"></span><span class="mk-tip glass">${s.name}</span>
+    </div>`).join("");
+
+/* ───────── 少量交互：列表与地图的悬停联动、主题切换 ───────── */
+const link = (from, to) => document.querySelectorAll(from).forEach(el => {
+  const peer = document.querySelector(`${to}[data-id="${el.dataset.id}"]`);
+  if (!peer) return;
+  el.addEventListener("mouseenter", () => peer.setAttribute("data-hover", ""));
+  el.addEventListener("mouseleave", () => peer.removeAttribute("data-hover"));
+});
+link(".card", ".mk"); link(".mk", ".card");
+
+document.getElementById("theme").addEventListener("click", () => {
+  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem("ra-mock-theme", next); } catch (e) {}
+});
+</script>
+</body>
+</html>

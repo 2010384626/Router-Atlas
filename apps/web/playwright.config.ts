@@ -1,0 +1,50 @@
+import { defineConfig, devices } from "@playwright/test"
+
+/**
+ * 端到端测试一律使用 mock 地图与 mock 地理服务，不访问外网（PLAN.md §12）。
+ * 使用独立端口（server 8788、web 5174），避免复用正在运行、可能连着真实密钥的开发服务。
+ * 进程环境里的变量优先于根目录 .env，所以这里设置的值会盖过 .env。
+ */
+const SERVER_PORT = 8788
+const WEB_PORT = 5174
+
+export default defineConfig({
+  testDir: "./e2e",
+  fullyParallel: true,
+  forbidOnly: !!process.env.CI,
+  retries: 0,
+  reporter: [["list"]],
+  use: {
+    baseURL: `http://localhost:${WEB_PORT}`,
+    locale: "zh-CN",
+    colorScheme: "light",
+    trace: "retain-on-failure",
+  },
+  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  webServer: [
+    {
+      command: "npm run dev:e2e",
+      cwd: "../server",
+      url: `http://localhost:${SERVER_PORT}/api/health`,
+      reuseExistingServer: false,
+      timeout: 60_000,
+      env: {
+        NODE_ENV: "test",
+        PORT: String(SERVER_PORT),
+        GEO_PROVIDER: "mock",
+        DATABASE_URL: "file:./data/e2e.db",
+        PUBLIC_ORIGIN: `http://localhost:${WEB_PORT}`,
+      },
+    },
+    {
+      command: `npx vite --port ${WEB_PORT} --strictPort`,
+      url: `http://localhost:${WEB_PORT}`,
+      reuseExistingServer: false,
+      timeout: 60_000,
+      env: {
+        VITE_MAP_PROVIDER: "mock",
+        RA_API_ORIGIN: `http://localhost:${SERVER_PORT}`,
+      },
+    },
+  ],
+})

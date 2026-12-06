@@ -1,0 +1,18 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+*.db
+*.db-*
+data/
+test-results/
+playwright-report/
+.DS_Store
+
+# 补充（M0）
+*.tsbuildinfo
+*.log
+coverage/
+.chrome-tmp/
+.vite/

@@ -1,0 +1,35 @@
+一、整站类：看完整案例与叙事
+#	网站	网址	特点
+00	Awwwards	https://www.awwwards.com/	网页创意与交互的审美标杆
+01	Lapa Ninja	https://www.lapa.ninja/	整页截图 + 视频，看清内容顺序与叙事
+02	CSS Design Awards	https://www.cssdesignawards.com/	UI / UX / 创新分项评分
+03	One Page Love	https://onepagelove.com/	一页讲清一个项目，适合小工具 / 活动页
+04	Websitevice	https://websitevice.com/	按行业（咖啡店、牙科、酒店等）找参考
+05	Siteinspire	https://www.siteinspire.com/	按版式、字体、网格风格筛选，可顺便学分类名词
+06	Minimal Gallery	https://minimal.gallery/	少元素里的精细取舍（字重、边距、裁切）
+07	Land-book	https://land-book.com/	整站与 Sections 局部区块一起找
+08	Godly	https://godly.website/	桌面 / 手机对照看同一套设计
+09	Httpster	https://httpster.net/	发现不循常规的另类风格
+10	Saaspo	https://saaspo.com/	产品、定价、客户页的实在参考
+11	Curated	https://curated.design/	顺着风格标签追相似案例
+二、局部类：整页风格已定，精修某一处
+#	网站	网址	特点
+12	Navbar Gallery	https://www.navbar.gallery/	导航栏，含 Mega Menu 等展开状态
+13	Footer Design	https://www.footer.design/	把页脚做成最后一处亮点
+三、实现类：可直接看 demo、参数与源码
+#	网站	网址	特点
+14	Codrops	https://tympanus.net/codrops/	效果背后有教程和源码（作者最常用）
+15	React Bits	https://reactbits.dev/	React 动效，可调参数、Copy for AI
+16	Vue Bits	https://vue-bits.dev/	Vue 项目直接拿动画组件
+17	OriginKit	https://www.originkit.dev/	可视化调参，支持 Framer / MCP（注意免费与付费区分）
+18	Magic UI	https://magicui.design/	数字滚动等点到为止的小效果
+19	Aceternity UI	Next.js & React Landing Page Templates | Aceternity UI	发光边框与视觉氛围（Tailwind / Motion）
+20	Animate UI	https://animate-ui.com/	折叠面板、标签、弹窗等状态切换细节
+21	Cult UI	https://cult-ui.com/	基于 shadcn 的可展开卡片与交互区块
+22	Uiverse	https://uiverse.io/	按钮、开关、输入框等小组件源码
+23	Animata	https://animata.design/	用参数说清动画细节（如打字机效果）
+24	Hover.css	Hover.css - A collection of CSS3 powered hover effects	纯 CSS 悬停效果词典（商用需看清授权）
+四、其他：独特风格的集合站
+#	网站	网址	特点
+25	Brutalist Websites	https://brutalistwebsites.com/	粗野主义风
+26	Designeer	https://designeer.xyz/	pixel daisy 动效、ASCII 效果、loading bar、「Add to bag」按钮、back up 交互动画

@@ -1,0 +1,36 @@
+{
+  "name": "route-atlas",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "concurrently -k -n server,web -c blue,magenta \"npm:dev:server\" \"npm:dev:web\"",
+    "dev:server": "npm run dev -w @route-atlas/server",
+    "dev:web": "npm run dev -w @route-atlas/web",
+    "build": "npm run build -w @route-atlas/core && npm run build -w @route-atlas/server && npm run build -w @route-atlas/web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm run lint && npm run test",
+    "e2e": "npm run e2e -w @route-atlas/web",
+    "db:generate": "npm run db:generate -w @route-atlas/server",
+    "db:migrate": "npm run db:migrate -w @route-atlas/server"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.10",
+    "@types/node": "^26.6.11",
+    "concurrently": "^10.1.0",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
