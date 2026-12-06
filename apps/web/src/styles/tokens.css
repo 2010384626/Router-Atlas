@@ -1,0 +1,304 @@
+/*
+ * 设计令牌（DESIGN.md §2）。:root 为白天主题，[data-theme="dark"] 为黑夜主题。
+ * 组件里只用令牌：Tailwind 工具类（bg-surface、text-ink-2、rounded-lg …，映射见 globals.css）
+ * 或 var(--token)。不要在组件里写十六进制颜色。
+ */
+
+:root {
+  /* §2.1 中性色 */
+  --bg: #f4f6fb;
+  --surface: #ffffff;
+  --surface-2: #f7f8fc;
+  --surface-sunken: #eef1f7;
+  --ink: #0f1222;
+  --ink-2: #474d66;
+  --ink-3: #666c86;
+  --line: #e3e7f0;
+  --line-strong: #c5ccdc;
+  --scrim: rgba(15, 18, 34, 0.36);
+  --glass-bg: rgba(255, 255, 255, 0.82);
+  --glass-line: rgba(255, 255, 255, 0.7);
+  /* 浮层的 1px 描边：白天没有，黑夜为 --line（§2.7 "黑夜主题下给浮层加 1px --line 描边"） */
+  --float-line: transparent;
+
+  /* §2.2 品牌色 */
+  --brand: #4b5cff;
+  --brand-hover: #3d4df0;
+  --on-brand: #ffffff;
+  --brand-text: #3a49e0;
+  --brand-tint: #edefff;
+  /* 淡品牌按钮悬停："底色加深 4%" */
+  --brand-tint-hover: color-mix(in srgb, var(--brand-tint), var(--brand) 4%);
+  --focus: #4b5cff;
+
+  --aurora: linear-gradient(135deg, #4b5cff 0%, #1d9bf0 52%, #17c27b 100%);
+  --aurora-0: #4b5cff;
+  --aurora-1: #1d9bf0;
+  --aurora-2: #17c27b;
+  --wash:
+    radial-gradient(60% 50% at 18% 0%, rgba(75, 92, 255, 0.16) 0%, transparent 70%),
+    radial-gradient(50% 45% at 82% 4%, rgba(29, 155, 240, 0.14) 0%, transparent 70%),
+    radial-gradient(45% 40% at 50% 12%, rgba(23, 194, 123, 0.1) 0%, transparent 70%);
+
+  /* §2.3 语义色 */
+  --success: #0b8457;
+  --warning: #a85a00;
+  --danger: #dc2f45;
+
+  /* §2.4 每日色板：填充、其上文字、作文字/细线用、淡底 */
+  --day-0: #1d9bf0;
+  --day-0-on: #0f1222;
+  --day-0-text: #0b6fb8;
+  --day-0-tint: #e4f3fd;
+  --day-1: #ff6a3d;
+  --day-1-on: #0f1222;
+  --day-1-text: #c2410c;
+  --day-1-tint: #ffede8;
+  --day-2: #9333ea;
+  --day-2-on: #ffffff;
+  --day-2-text: #7e22ce;
+  --day-2-tint: #f2e7fc;
+  --day-3: #17c27b;
+  --day-3-on: #0f1222;
+  --day-3-text: #0b7a4b;
+  --day-3-tint: #e3f8ef;
+  --day-4: #ffb224;
+  --day-4-on: #0f1222;
+  --day-4-text: #955800;
+  --day-4-tint: #fff6e5;
+  --day-5: #f0468f;
+  --day-5-on: #0f1222;
+  --day-5-text: #be185d;
+  --day-5-tint: #fde9f2;
+  --day-6: #0fb5ae;
+  --day-6-on: #0f1222;
+  --day-6-text: #0b7570;
+  --day-6-tint: #e2f6f5;
+  --day-7: #64708a;
+  --day-7-on: #ffffff;
+  --day-7-text: #4b556b;
+  --day-7-tint: #eceef1;
+
+  /* §2.5 协作者色 */
+  --peer-0: #ce2c31;
+  --peer-1: #bd4b00;
+  --peer-2: #218358;
+  --peer-3: #008573;
+  --peer-4: #0d74ce;
+  --peer-5: #8145b5;
+  --peer-6: #ca244d;
+  --peer-7: #7d6b4f;
+  --on-peer: #ffffff;
+
+  /* §2.7 圆角 */
+  --r-sm: 10px;
+  --r-md: 16px;
+  --r-lg: 24px;
+  --r-full: 999px;
+
+  /* §2.7 阴影（黑夜主题透明度 ×2.2） */
+  --shadow-panel: 0 1px 2px rgba(15, 18, 34, 0.04), 0 16px 40px -12px rgba(15, 18, 34, 0.16);
+  --shadow-pop: 0 1px 2px rgba(15, 18, 34, 0.06), 0 10px 28px -8px rgba(15, 18, 34, 0.2);
+  --shadow-drag: 0 2px 6px rgba(15, 18, 34, 0.08), 0 22px 48px -12px rgba(15, 18, 34, 0.3);
+  --shadow-marker: 0 1px 2px rgba(15, 18, 34, 0.25), 0 4px 10px rgba(15, 18, 34, 0.18);
+  --shadow-marker-half: 0 1px 2px rgba(15, 18, 34, 0.13), 0 4px 10px rgba(15, 18, 34, 0.09);
+  --shadow-brand: 0 6px 16px -6px rgba(75, 92, 255, 0.55);
+  /* 分段控件选中块（§4.8） */
+  --shadow-seg: 0 1px 3px rgba(15, 18, 34, 0.12);
+  /* 首页行程卡片默认阴影（§9） */
+  --shadow-card: 0 1px 2px rgba(15, 18, 34, 0.04), 0 8px 24px -12px rgba(15, 18, 34, 0.12);
+
+  /* §2.9 层级 */
+  --z-map: 0;
+  --z-map-ui: 10;
+  --z-panel: 20;
+  --z-drawer: 30;
+  --z-popover: 40;
+  --z-dialog: 50;
+  --z-toast: 60;
+  --z-drag: 70;
+
+  /* 组件级派生令牌 */
+  --marker-ring: #ffffff; /* 标记与 Day 标签的白色描边；黑夜为 --bg（§4.2） */
+  --seg-on: var(--surface); /* 分段控件选中块；黑夜为 --surface-2（§4.8 修订） */
+  --toast-bg: var(--ink); /* §4.8 Toast */
+  --toast-fg: #ffffff;
+  --toast-line: transparent;
+  --toast-action: #9aa4ff;
+  --danger-solid-bg: var(--danger); /* 危险按钮：白天实底，黑夜描边（§2.3） */
+  --danger-solid-fg: #ffffff;
+  --qr-dark: #000000; /* 二维码始终黑码白底 */
+  --qr-light: #ffffff;
+  --on-dark-arrow: #ffffff; /* 路线方向箭头：白天白色，黑夜 --bg（§4.2） */
+
+  /* 地图底图（mock 适配器与占位图用，DESIGN §4.1） */
+  --map-land: #f3f5f9;
+  --map-water: #cfe4ff;
+  --map-green: #ddf2e1;
+  --map-road: #ffffff;
+  --map-road-case: #e6eaf2;
+  --map-main: #ffffff;
+  --map-main-case: #d9dfeb;
+  --map-hw: #fdf1d4;
+  --map-hw-case: #efddaa;
+  --map-text: #7a8199;
+  --map-halo: #ffffff;
+  --map-grid: rgba(15, 18, 34, 0.05);
+}
+
+[data-theme="dark"] {
+  --bg: #0b0d14;
+  --surface: #141722;
+  --surface-2: #1b1f2e;
+  --surface-sunken: #0f121b;
+  --ink: #f1f3fa;
+  --ink-2: #b3b9cf;
+  --ink-3: #8a91ab;
+  --line: #252a3c;
+  --line-strong: #3a4160;
+  --scrim: rgba(0, 0, 0, 0.56);
+  --glass-bg: rgba(20, 23, 34, 0.74);
+  --glass-line: rgba(255, 255, 255, 0.08);
+  --float-line: var(--line);
+
+  --brand-hover: #5362ff;
+  --brand-text: #9aa4ff;
+  --brand-tint: #202653;
+  --focus: #9aa4ff;
+
+  --wash:
+    radial-gradient(60% 50% at 18% 0%, rgba(75, 92, 255, 0.22) 0%, transparent 70%),
+    radial-gradient(50% 45% at 82% 4%, rgba(29, 155, 240, 0.16) 0%, transparent 70%),
+    radial-gradient(45% 40% at 50% 12%, rgba(23, 194, 123, 0.1) 0%, transparent 70%);
+
+  --success: #34d399;
+  --warning: #fbbf24;
+  --danger: #ff6b7a;
+
+  --day-0-text: #4db8ff;
+  --day-0-tint: #16314b;
+  --day-1-text: #ff8a65;
+  --day-1-tint: #432827;
+  --day-2-text: #c084fc;
+  --day-2-tint: #2d1d4a;
+  --day-3-text: #34d399;
+  --day-3-tint: #153934;
+  --day-4-text: #ffc24d;
+  --day-4-tint: #433622;
+  --day-5-text: #ff7ab2;
+  --day-5-tint: #402038;
+  --day-6-text: #2dd4cc;
+  --day-6-tint: #13373e;
+  --day-7-text: #a7b0c6;
+  --day-7-tint: #242937;
+
+  --shadow-panel: 0 1px 2px rgba(0, 0, 0, 0.09), 0 16px 40px -12px rgba(0, 0, 0, 0.36);
+  --shadow-pop: 0 1px 2px rgba(0, 0, 0, 0.13), 0 10px 28px -8px rgba(0, 0, 0, 0.44);
+  --shadow-drag: 0 2px 6px rgba(0, 0, 0, 0.18), 0 22px 48px -12px rgba(0, 0, 0, 0.66);
+  --shadow-marker: 0 1px 2px rgba(0, 0, 0, 0.55), 0 4px 10px rgba(0, 0, 0, 0.4);
+  --shadow-marker-half: 0 1px 2px rgba(0, 0, 0, 0.28), 0 4px 10px rgba(0, 0, 0, 0.2);
+  --shadow-seg: 0 1px 3px rgba(0, 0, 0, 0.3);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.09), 0 8px 24px -12px rgba(0, 0, 0, 0.26);
+
+  --marker-ring: var(--bg);
+  --seg-on: var(--surface-2);
+  --toast-bg: var(--surface-2);
+  --toast-fg: var(--ink);
+  --toast-line: var(--line-strong);
+  --toast-action: var(--brand-text);
+  --danger-solid-bg: transparent;
+  --danger-solid-fg: var(--danger);
+  --on-dark-arrow: var(--bg);
+
+  --map-land: #12151f;
+  --map-water: #0d2137;
+  --map-green: #12261d;
+  --map-road: #232838;
+  --map-road-case: #12151f;
+  --map-main: #2c3246;
+  --map-main-case: #12151f;
+  --map-hw: #3a3550;
+  --map-hw-case: #12151f;
+  --map-text: #7f87a3;
+  --map-halo: #12151f;
+  --map-grid: rgba(255, 255, 255, 0.04);
+}
+
+/*
+ * 每日颜色的作用域：任何元素加 data-day="0..7"，其内部即可用 bg-day / text-day-on /
+ * text-day-text / bg-day-tint（以及 border-day、ring-day 等）取到这一天的颜色。
+ */
+[data-day="0"] {
+  --day: var(--day-0);
+  --day-on: var(--day-0-on);
+  --day-text: var(--day-0-text);
+  --day-tint: var(--day-0-tint);
+}
+[data-day="1"] {
+  --day: var(--day-1);
+  --day-on: var(--day-1-on);
+  --day-text: var(--day-1-text);
+  --day-tint: var(--day-1-tint);
+}
+[data-day="2"] {
+  --day: var(--day-2);
+  --day-on: var(--day-2-on);
+  --day-text: var(--day-2-text);
+  --day-tint: var(--day-2-tint);
+}
+[data-day="3"] {
+  --day: var(--day-3);
+  --day-on: var(--day-3-on);
+  --day-text: var(--day-3-text);
+  --day-tint: var(--day-3-tint);
+}
+[data-day="4"] {
+  --day: var(--day-4);
+  --day-on: var(--day-4-on);
+  --day-text: var(--day-4-text);
+  --day-tint: var(--day-4-tint);
+}
+[data-day="5"] {
+  --day: var(--day-5);
+  --day-on: var(--day-5-on);
+  --day-text: var(--day-5-text);
+  --day-tint: var(--day-5-tint);
+}
+[data-day="6"] {
+  --day: var(--day-6);
+  --day-on: var(--day-6-on);
+  --day-text: var(--day-6-text);
+  --day-tint: var(--day-6-tint);
+}
+[data-day="7"] {
+  --day: var(--day-7);
+  --day-on: var(--day-7-on);
+  --day-text: var(--day-7-text);
+  --day-tint: var(--day-7-tint);
+}
+
+/* 协作者颜色的作用域：data-peer="0..7" → bg-peer / ring-peer / border-peer */
+[data-peer="0"] {
+  --peer: var(--peer-0);
+}
+[data-peer="1"] {
+  --peer: var(--peer-1);
+}
+[data-peer="2"] {
+  --peer: var(--peer-2);
+}
+[data-peer="3"] {
+  --peer: var(--peer-3);
+}
+[data-peer="4"] {
+  --peer: var(--peer-4);
+}
+[data-peer="5"] {
+  --peer: var(--peer-5);
+}
+[data-peer="6"] {
+  --peer: var(--peer-6);
+}
+[data-peer="7"] {
+  --peer: var(--peer-7);
+}

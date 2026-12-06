@@ -19,8 +19,10 @@
     "lint": "biome check .",
     "format": "biome check --write .",
     "test": "vitest run",
-    "check": "npm run typecheck && npm run lint && npm run test",
+    "check:copy": "tsx scripts/check-copy.mjs",
+    "check": "npm run typecheck && npm run lint && npm run test && npm run check:copy",
     "e2e": "npm run e2e -w @route-atlas/web",
+    "e2e:visual": "npm run e2e:visual -w @route-atlas/web --",
     "db:generate": "npm run db:generate -w @route-atlas/server",
     "db:migrate": "npm run db:migrate -w @route-atlas/server"
   },

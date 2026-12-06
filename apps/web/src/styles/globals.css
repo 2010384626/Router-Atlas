@@ -1,1 +1,199 @@
 @import "tailwindcss";
+@import "./tokens.css";
+
+/* 黑夜主题由 <html data-theme="dark"> 驱动（PLAN.md §10.5）。一般不需要 dark: 变体——令牌本身随主题变化。 */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/*
+ * 清空 Tailwind 自带的调色板、圆角、阴影、字号、字重，只保留 DESIGN.md 的令牌，
+ * 这样 bg-red-500、rounded-xl、text-sm 之类不在规范里的值根本不会生成。
+ * 阴影用 shadow-(--shadow-panel) 这类写法，层级用 z-(--z-panel)。
+ */
+@theme {
+  --color-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+  --inset-shadow-*: initial;
+  --drop-shadow-*: initial;
+  --text-*: initial;
+  --font-weight-*: initial;
+  --font-*: initial;
+
+  --font-sans:
+    "Geist Variable", "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei UI",
+    "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+
+  /* §2.6 字号表 */
+  --text-display: 44px;
+  --text-display--line-height: 52px;
+  --text-display--letter-spacing: -0.02em;
+  --text-display--font-weight: 700;
+  --text-display-sm: 32px;
+  --text-display-sm--line-height: 40px;
+  --text-display-sm--letter-spacing: -0.02em;
+  --text-display-sm--font-weight: 700;
+  --text-title: 20px;
+  --text-title--line-height: 28px;
+  --text-title--font-weight: 600;
+  --text-heading: 15px;
+  --text-heading--line-height: 22px;
+  --text-heading--font-weight: 600;
+  --text-body: 15px;
+  --text-body--line-height: 22px;
+  --text-body--font-weight: 400;
+  /* 首页副标题：body 放大到 17 / 26（§9） */
+  --text-lead: 17px;
+  --text-lead--line-height: 26px;
+  --text-lead--font-weight: 400;
+  --text-label: 13px;
+  --text-label--line-height: 18px;
+  --text-label--font-weight: 500;
+  --text-caption: 12px;
+  --text-caption--line-height: 16px;
+  --text-caption--font-weight: 400;
+  /* Day 标签 11px / 700（§4.2） */
+  --text-micro: 11px;
+  --text-micro--line-height: 14px;
+  --text-micro--font-weight: 700;
+
+  /* §2.8 进出场通用缓动 */
+  --ease-ra: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-sunken: var(--surface-sunken);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-scrim: var(--scrim);
+  --color-glass: var(--glass-bg);
+  --color-glass-line: var(--glass-line);
+  --color-float-line: var(--float-line);
+
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-on-brand: var(--on-brand);
+  --color-brand-text: var(--brand-text);
+  --color-brand-tint: var(--brand-tint);
+  --color-brand-tint-hover: var(--brand-tint-hover);
+  --color-focus: var(--focus);
+
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+
+  /* 当前作用域（data-day）里的每日颜色 */
+  --color-day: var(--day);
+  --color-day-on: var(--day-on);
+  --color-day-text: var(--day-text);
+  --color-day-tint: var(--day-tint);
+
+  /* 当前作用域（data-peer）里的协作者颜色 */
+  --color-peer: var(--peer);
+  --color-on-peer: var(--on-peer);
+
+  --color-marker-ring: var(--marker-ring);
+  --color-seg-on: var(--seg-on);
+  --color-toast: var(--toast-bg);
+  --color-toast-fg: var(--toast-fg);
+  --color-toast-line: var(--toast-line);
+  --color-toast-action: var(--toast-action);
+  --color-danger-solid: var(--danger-solid-bg);
+  --color-danger-solid-fg: var(--danger-solid-fg);
+
+  --color-map-land: var(--map-land);
+
+  --radius-sm: var(--r-sm);
+  --radius-md: var(--r-md);
+  --radius-lg: var(--r-lg);
+}
+
+@layer base {
+  html {
+    background-color: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+    /* 所有数字使用等宽数字（§2.6） */
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* 焦点环：2px，外偏移 2px（§2.2） */
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  ::selection {
+    background-color: var(--brand-tint);
+    color: var(--ink);
+  }
+}
+
+/* 切换主题时的 200ms 颜色过渡（PLAN.md §10.5）。由 lib/theme.ts 在切换期间临时加上。
+ * 这条规则不在任何 @layer 里，天然压过 Tailwind 工具类（都在 @layer utilities），不需要 !important。 */
+html.theme-transition,
+html.theme-transition *,
+html.theme-transition *::before,
+html.theme-transition *::after {
+  transition:
+    background-color 200ms var(--ease-ra),
+    border-color 200ms var(--ease-ra),
+    color 200ms var(--ease-ra),
+    fill 200ms var(--ease-ra),
+    stroke 200ms var(--ease-ra),
+    box-shadow 200ms var(--ease-ra);
+}
+
+/* 毛玻璃（§2.1）：只用于浮在地图上的小控件和滚动后的首页顶栏 */
+@utility glass {
+  background-color: var(--glass-bg);
+  border: 1px solid var(--glass-line);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6);
+  backdrop-filter: blur(20px) saturate(1.6);
+
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    background-color: var(--surface);
+  }
+}
+
+/* 光晕（§2.2）：铺在 --bg 之上 */
+@utility wash {
+  background-image: var(--wash);
+  background-repeat: no-repeat;
+}
+
+/* 极光渐变（§2.2）：只用于产品标志、智能排序、首页标题下划线、空行程搜索提示、排序成功 Toast 图标 */
+@utility aurora {
+  background-image: var(--aurora);
+}
+
+/* 单行省略 */
+@utility ellipsis {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

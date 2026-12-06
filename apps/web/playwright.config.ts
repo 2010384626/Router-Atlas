@@ -37,7 +37,9 @@ export default defineConfig({
       },
     },
     {
-      command: `npx vite --port ${WEB_PORT} --strictPort`,
+      // --bypass-lock：Vite 8 默认拒绝为同一个项目再起一个 dev 进程（命令锁），
+      // 而端到端测试本来就要在开发服务器开着时用独立端口另起一个。
+      command: `npx vite --port ${WEB_PORT} --strictPort --bypass-lock`,
       url: `http://localhost:${WEB_PORT}`,
       reuseExistingServer: false,
       timeout: 60_000,

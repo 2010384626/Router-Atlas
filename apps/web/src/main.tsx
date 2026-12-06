@@ -1,13 +1,22 @@
+import "@fontsource-variable/geist/wght.css"
+import "./styles/globals.css"
 import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
-import { App } from "./app/App"
-import "./styles/globals.css"
+import { Providers } from "./app/providers"
+import { AppRouter } from "./app/router"
+import { initI18n } from "./lib/i18n"
+import { initTheme } from "./lib/theme"
+
+initTheme()
+initI18n()
 
 const root = document.getElementById("root")
 if (!root) throw new Error("#root element is missing")
 
 createRoot(root).render(
   <StrictMode>
-    <App />
+    <Providers>
+      <AppRouter />
+    </Providers>
   </StrictMode>,
 )

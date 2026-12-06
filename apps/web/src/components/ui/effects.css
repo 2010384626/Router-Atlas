@@ -1,0 +1,73 @@
+/*
+ * 基础组件用到的关键帧与遮罩（components/ui 专用）。颜色只取令牌。
+ * - 骨架屏的高光扫过（DESIGN §4.9：周期 1.4 秒，减少动态效果时静止）
+ * - 流光描边 BorderBeam（DESIGN §4.8：沿 1px 边框流动的 --aurora 流光，一圈 1.2 秒）
+ */
+
+@keyframes ra-skeleton-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes ra-border-beam {
+  from {
+    offset-distance: 0%;
+  }
+  to {
+    offset-distance: 100%;
+  }
+}
+
+/* 流光的轨道：铺满父元素、继承圆角，只露出最外圈 1px（padding 宽度即描边宽度） */
+.ra-beam-ring {
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  border-radius: inherit;
+  pointer-events: none;
+  -webkit-mask:
+    linear-gradient(black 0 0) content-box,
+    linear-gradient(black 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(black 0 0) content-box exclude,
+    linear-gradient(black 0 0);
+}
+
+/* 流光本体：一段带拖尾的极光色光斑，沿轨道（父元素的边框形状，含圆角）匀速移动 */
+.ra-beam-light {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--beam-size, 48px);
+  aspect-ratio: 1;
+  background: linear-gradient(
+    to left,
+    var(--aurora-0),
+    var(--aurora-1) 40%,
+    var(--aurora-2) 70%,
+    transparent
+  );
+  /* 不支持 <coord-box> 的浏览器用胶囊形路径（流光只用在胶囊上） */
+  offset-path: rect(0 auto auto 0 round 999px);
+  offset-rotate: auto;
+  animation-name: ra-border-beam;
+  animation-timing-function: linear;
+}
+
+/* 支持时直接沿容器（轨道层，圆角继承自父元素）的边框形状走，任意圆角都贴合 */
+@supports (offset-path: border-box) {
+  .ra-beam-light {
+    offset-path: border-box;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ra-beam-ring {
+    display: none;
+  }
+}

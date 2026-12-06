@@ -3,7 +3,44 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!-- 取 --bg 的值；内联脚本会按主题改写（PLAN.md §10.5），这里的默认值对应白天主题 -->
+    <meta name="theme-color" content="#f4f6fb" />
+    <meta name="color-scheme" content="light dark" />
     <title>Route Atlas</title>
+    <script>
+      // 首屏不闪烁：在样式加载前确定主题与语言。逻辑与 src/lib/theme.ts、src/lib/i18n.ts 保持一致。
+      ;(() => {
+        const root = document.documentElement
+        let theme = "light"
+        let lang = "en"
+        try {
+          const stored = localStorage.getItem("ra.theme")
+          const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches
+          theme = stored === "light" || stored === "dark" ? stored : prefersDark ? "dark" : "light"
+          const storedLang = localStorage.getItem("ra.lang")
+          if (storedLang === "zh-CN" || storedLang === "en") {
+            lang = storedLang
+          } else {
+            const list = navigator.languages?.length ? navigator.languages : [navigator.language]
+            for (const raw of list) {
+              const tag = String(raw).toLowerCase()
+              if (tag.startsWith("zh")) {
+                lang = "zh-CN"
+                break
+              }
+              if (tag.startsWith("en")) break
+            }
+          }
+        } catch (_) {}
+        root.setAttribute("data-theme", theme)
+        root.setAttribute("lang", lang)
+        root.style.colorScheme = theme
+        // 与 tokens.css 的 --bg 一致：白天 #f4f6fb，黑夜 #0b0d14
+        document
+          .querySelector('meta[name="theme-color"]')
+          ?.setAttribute("content", theme === "dark" ? "#0b0d14" : "#f4f6fb")
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>
