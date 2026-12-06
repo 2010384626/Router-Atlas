@@ -174,6 +174,14 @@ export const zhCN = {
     batchTitle: "批量添加地方",
     batchHint: "逐行确认匹配到的地方，没找到的不会加入。",
     batchSkip: "跳过",
+    mapPoint: "地图上的点",
+    loading: "正在搜索…",
+    error: "搜索失败，稍后再试。",
+    close: "返回地图",
+    batchResolving: "正在匹配地点…",
+    batchError: "地点匹配失败，重试后再确认。",
+    batchCandidate: "为「{{line}}」选择地点",
+    batchLimit: "一次最多导入 30 行，每行保留前 60 个字。",
   },
 
   map: {

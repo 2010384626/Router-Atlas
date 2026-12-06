@@ -160,6 +160,14 @@ export const en: Messages = {
     batchTitle: "Add places from a list",
     batchHint: "Check each match. Lines with no match are left out.",
     batchSkip: "Skip",
+    mapPoint: "Point on the map",
+    loading: "Searching…",
+    error: "Search failed. Try again later.",
+    close: "Back to the map",
+    batchResolving: "Matching places…",
+    batchError: "Could not match these places. Retry before confirming.",
+    batchCandidate: 'Choose a place for "{{line}}"',
+    batchLimit: "Import up to 30 lines at a time, keeping the first 60 characters of each.",
   },
 
   map: {

@@ -1,3 +1,4 @@
+import type { Place } from "@route-atlas/core"
 import { ChevronDown, Plus } from "lucide-react"
 import { motion } from "motion/react"
 import { useState } from "react"
@@ -7,29 +8,44 @@ import { spring } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import { AddTargetMenu, useAddLabel } from "./AddTargetMenu"
 import { demoClickedPlace, demoDefaultTargetId, demoTargets } from "./demoData"
+import type { SearchTarget } from "./GeoClient"
+import { addTargets } from "./searchUtils"
+
+export interface MapClickBinding {
+  place: Place | null
+  resolving: boolean
+  targets: SearchTarget[]
+  targetId: string
+  onTargetChange: (id: string) => void
+  onAdd: (place: Place, dayId: string) => void
+}
 
 export interface MapClickPopoverProps {
-  /** 点选位置解析出的地点（地图数据，原样显示）。不传时用示例地点 */
+  /** Omit binding to retain the kit's original demo props. */
+  binding?: MapClickBinding
   place?: { name: string; address: string }
-  /** 解析地址期间：名称与地址处显示骨架，添加按钮不可用 */
   resolving?: boolean
+  showArrow?: boolean
   className?: string
 }
 
-/**
- * 地图点选弹层（DESIGN.md §4.5），M1 只有静态外观：宽 280px，在点选位置上方，底部小三角指向该点。
- * 拆分式主按钮：左段添加到当前目标，右段下拉改目标（中间 1px 半透明白分隔）。
- * M3 起由 MapCanvas 定位到点击处，点别处或按 Esc 关闭并移除预览标记。
- */
+/** Positioning, outside clicks and Escape belong to the map integration. */
 export function MapClickPopover({
-  place = demoClickedPlace,
-  resolving = false,
+  binding,
+  place: demoPlace = demoClickedPlace,
+  resolving: demoResolving = false,
+  showArrow = true,
   className,
 }: MapClickPopoverProps) {
   const { t } = useTranslation()
   const addLabel = useAddLabel()
-  const [targetId, setTargetId] = useState(demoDefaultTargetId)
-  const target = demoTargets.find((item) => item.id === targetId) ?? demoTargets[0]
+  const [demoTargetId, setDemoTargetId] = useState(demoDefaultTargetId)
+  const targets = binding ? addTargets(binding.targets) : demoTargets
+  const targetId = binding?.targetId ?? demoTargetId
+  const target = targets.find((item) => item.id === targetId) ?? targets[0]
+  const place = binding ? binding.place : demoPlace
+  const resolving = binding?.resolving ?? demoResolving
+  const disabled = resolving || (binding !== undefined && !binding.place)
 
   return (
     <div
@@ -41,7 +57,6 @@ export function MapClickPopover({
       )}
     >
       {resolving ? (
-        // 骨架与文字行高一致（heading 22 / caption 16），解析完成时弹层高度不跳
         <div aria-hidden="true" className="flex flex-col">
           <span className="flex h-[22px] items-center">
             <Skeleton className="h-4 w-3/5 rounded-full bg-surface-sunken" />
@@ -52,24 +67,34 @@ export function MapClickPopover({
         </div>
       ) : (
         <div className="flex flex-col">
-          <p className="line-clamp-2 text-heading text-ink">{place.name}</p>
-          <p className="line-clamp-2 text-caption text-ink-3">{place.address}</p>
+          <p className="line-clamp-2 text-heading text-ink">
+            {place?.name || t("search.mapPoint")}
+          </p>
+          <p className="line-clamp-2 text-caption text-ink-3">{place?.address}</p>
         </div>
       )}
 
       <motion.div
-        whileTap={resolving ? undefined : { scale: 0.97 }}
+        whileTap={disabled ? undefined : { scale: 0.97 }}
         transition={spring.snappy}
         className={cn(
-          // 整体是品牌底：中间的分隔线（30% 白）叠在品牌色上，显出一道浅色细缝
           "mt-3 flex h-10 rounded-full bg-brand shadow-(--shadow-brand)",
-          resolving && "pointer-events-none opacity-40 shadow-none",
+          binding && "max-md:h-11",
+          disabled && "pointer-events-none opacity-40 shadow-none",
         )}
       >
         <button
           type="button"
           data-testid="map-click-add"
-          disabled={resolving}
+          disabled={disabled}
+          onClick={() => {
+            if (!binding?.place || disabled) return
+            const place = binding.place
+            binding.onAdd(
+              place.name.trim() ? place : { ...place, name: t("search.mapPoint") },
+              target.id,
+            )
+          }}
           className="flex min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-l-full pr-3 pl-4 text-label font-semibold text-on-brand hover:bg-brand-hover"
         >
           <Plus aria-hidden="true" className="size-3.5 shrink-0" />
@@ -77,29 +102,32 @@ export function MapClickPopover({
         </button>
         <span aria-hidden="true" className="w-px shrink-0 bg-on-brand/30" />
         <AddTargetMenu
-          targets={demoTargets}
-          value={targetId}
-          onValueChange={setTargetId}
+          targets={targets}
+          value={target.id}
+          onValueChange={binding?.onTargetChange ?? setDemoTargetId}
           align="end"
           trigger={
             <button
               type="button"
               data-testid="map-click-target"
               aria-label={t("a11y.chooseTarget")}
-              disabled={resolving}
-              className="grid w-10 shrink-0 place-items-center rounded-r-full text-on-brand hover:bg-brand-hover data-popup-open:bg-brand-hover"
+              disabled={disabled}
+              className={cn(
+                "grid w-10 shrink-0 place-items-center rounded-r-full text-on-brand hover:bg-brand-hover data-popup-open:bg-brand-hover",
+                binding && "max-md:w-11",
+              )}
             >
               <ChevronDown aria-hidden="true" className="size-4" />
             </button>
           }
         />
       </motion.div>
-
-      {/* 指向点选位置的小三角：旋转的方块，只露出下半部分；黑夜主题带 1px --line 描边 */}
-      <span
-        aria-hidden="true"
-        className="absolute -bottom-1.5 left-1/2 size-3 -translate-x-1/2 rotate-45 border-r border-b border-float-line bg-surface"
-      />
+      {showArrow && (
+        <span
+          aria-hidden="true"
+          className="absolute -bottom-1.5 left-1/2 size-3 -translate-x-1/2 rotate-45 border-r border-b border-float-line bg-surface"
+        />
+      )}
     </div>
   )
 }

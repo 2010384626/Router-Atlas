@@ -11,12 +11,17 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { cn } from "@/lib/utils"
+import { type BatchImportBinding, BoundBatchImportDialog } from "./BoundBatchImportDialog"
+
 import { type DemoBatchRow, demoBatchRows } from "./demoData"
+
+export type { BatchImportBinding } from "./BoundBatchImportDialog"
 
 /** 候选下拉里"跳过"这一项的值 */
 const SKIP = "skip"
 
 export interface BatchImportDialogProps {
+  binding?: BatchImportBinding
   onCancel?: () => void
   onConfirm?: () => void
   className?: string
@@ -27,7 +32,15 @@ export interface BatchImportDialogProps {
  * 每行：匹配状态 + 原始文字 + 匹配到的地方（可换成其他候选，或选"跳过"）；底部主按钮"加入待安排（N）"。
  * M3 起 SearchBar 检测到粘贴内容含换行时，放进 Dialog 里打开。
  */
-export function BatchImportDialog({ onCancel, onConfirm, className }: BatchImportDialogProps) {
+export function BatchImportDialog({ binding, ...props }: BatchImportDialogProps) {
+  return binding ? (
+    <BoundBatchImportDialog binding={binding} className={props.className} />
+  ) : (
+    <DemoBatchImportDialog {...props} />
+  )
+}
+
+function DemoBatchImportDialog({ onCancel, onConfirm, className }: BatchImportDialogProps) {
   const { t } = useTranslation()
   const titleId = useId()
   const [choices, setChoices] = useState<Record<string, string>>(() =>

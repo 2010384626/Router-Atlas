@@ -3,7 +3,7 @@ import type { AddTarget } from "./AddTargetMenu"
 
 /**
  * M1 静态界面的演示数据，全部从夹具派生：地点名称属于地图数据，不进语言文件，也不写死在组件里。
- * M2 接入行程文档、M3 接入 GeoClient 后删除本文件。
+ * 仅用于没有 binding 的 /dev/kit 分支；真实页面使用 GeoClient，不读取这些数据。
  */
 
 /** 静态搜索结果 */

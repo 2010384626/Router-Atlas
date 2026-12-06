@@ -88,6 +88,28 @@ describe("createTripActions", () => {
     expect(getTripSnapshot(doc).stopCount).toBe(0)
   })
 
+  it("announces an import with one undo and expands its destination", () => {
+    const { doc, actions } = newTrip()
+    useTripUi.getState().setCollapsed(POOL, true)
+    actions.addPlaces([place(1), place(2)], POOL, { announce: true })
+    expect(useTripUi.getState().collapsed[POOL]).toBeUndefined()
+    expect(notify.undo).toHaveBeenCalledTimes(1)
+    vi.mocked(notify.undo).mock.calls[0]?.[1]?.()
+    expect(getTripSnapshot(doc).pool).toHaveLength(0)
+    doc.destroy()
+  })
+
+  it("never lets an old import toast undo a newer action", () => {
+    const { doc, actions, day1 } = newTrip()
+    actions.addPlaces([place(1)], day1, { announce: true })
+    const undo = vi.mocked(notify.undo).mock.calls[0]?.[1]
+    actions.addDay()
+    undo?.()
+    expect(getTripSnapshot(doc).days).toHaveLength(2)
+    expect(getTripSnapshot(doc).stopCount).toBe(1)
+    doc.destroy()
+  })
+
   it("keeps quick consecutive actions as separate undo steps", () => {
     const { doc, actions, day1, undoManager } = newTrip()
     const [a, b] = actions.addPlaces([place(1), place(2)], day1)

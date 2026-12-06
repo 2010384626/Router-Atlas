@@ -10,6 +10,10 @@ export interface MapControlsProps {
    * mobile：定位、看全部两个 44×44 毛玻璃圆形按钮，间距 8px（主题在顶部"更多"菜单里）。
    */
   variant: "desktop" | "mobile"
+  onZoomIn?: () => void
+  onZoomOut?: () => void
+  onLocate?: () => void
+  onFitAll?: () => void
   className?: string
 }
 
@@ -17,7 +21,14 @@ export interface MapControlsProps {
  * 地图控件（DESIGN.md §3.1 / §3.3）。M1 只有主题切换是真的，其余按钮在 M3 接上地图适配器。
  * 定位到放在调用方（编辑器布局）：桌面距右、下各 16px；手机在抽屉上方 12px 并随抽屉移动。
  */
-export function MapControls({ variant, className }: MapControlsProps) {
+export function MapControls({
+  variant,
+  className,
+  onZoomIn,
+  onZoomOut,
+  onLocate,
+  onFitAll,
+}: MapControlsProps) {
   const { t } = useTranslation()
 
   if (variant === "mobile") {
@@ -28,10 +39,22 @@ export function MapControls({ variant, className }: MapControlsProps) {
         data-variant="mobile"
         className={cn("flex flex-col gap-2", className)}
       >
-        <IconButton variant="glass" size="float" label={t("a11y.locate")} data-testid="map-locate">
+        <IconButton
+          variant="glass"
+          size="float"
+          label={t("a11y.locate")}
+          data-testid="map-locate"
+          onClick={onLocate}
+        >
           <LocateFixed />
         </IconButton>
-        <IconButton variant="glass" size="float" label={t("a11y.fitAll")} data-testid="map-fit-all">
+        <IconButton
+          variant="glass"
+          size="float"
+          label={t("a11y.fitAll")}
+          data-testid="map-fit-all"
+          onClick={onFitAll}
+        >
           <Maximize />
         </IconButton>
       </fieldset>
@@ -49,19 +72,39 @@ export function MapControls({ variant, className }: MapControlsProps) {
         className,
       )}
     >
-      <IconButton size="control" label={t("a11y.zoomIn")} data-testid="map-zoom-in">
+      <IconButton
+        size="control"
+        label={t("a11y.zoomIn")}
+        data-testid="map-zoom-in"
+        onClick={onZoomIn}
+      >
         <Plus />
       </IconButton>
       <ControlDivider />
-      <IconButton size="control" label={t("a11y.zoomOut")} data-testid="map-zoom-out">
+      <IconButton
+        size="control"
+        label={t("a11y.zoomOut")}
+        data-testid="map-zoom-out"
+        onClick={onZoomOut}
+      >
         <Minus />
       </IconButton>
       <ControlDivider />
-      <IconButton size="control" label={t("a11y.locate")} data-testid="map-locate">
+      <IconButton
+        size="control"
+        label={t("a11y.locate")}
+        data-testid="map-locate"
+        onClick={onLocate}
+      >
         <LocateFixed />
       </IconButton>
       <ControlDivider />
-      <IconButton size="control" label={t("a11y.fitAll")} data-testid="map-fit-all">
+      <IconButton
+        size="control"
+        label={t("a11y.fitAll")}
+        data-testid="map-fit-all"
+        onClick={onFitAll}
+      >
         <Maximize />
       </IconButton>
       <ControlDivider />

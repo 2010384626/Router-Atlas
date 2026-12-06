@@ -34,7 +34,7 @@ export interface TripEditorActions extends TripActions {
    * 放不下时加到上限为止并提示原因。返回新站点的 id。
    * M2 只有开发用的"加入示例站点"在用；M3 的批量导入同样需要"一次加入多个"。
    */
-  addPlaces(places: readonly Place[], dayId: string): string[]
+  addPlaces(places: readonly Place[], dayId: string, options?: { announce?: boolean }): string[]
 }
 
 export interface UseTripActionsOptions {
@@ -158,7 +158,7 @@ export function createTripActions(doc: Y.Doc, userId: string = LOCAL_USER_ID): T
     renameTrip(title) {
       run(() => updateMeta(doc, { title }))
     },
-    addPlaces(places, dayId) {
+    addPlaces(places, dayId, { announce = false } = {}) {
       const added: string[] = []
       const failure: { limit?: TripLimitError } = {}
       run(() =>
@@ -175,7 +175,21 @@ export function createTripActions(doc: Y.Doc, userId: string = LOCAL_USER_ID): T
           }
         }, LOCAL_ORIGIN),
       )
-      if (added.length > 0) touchDay(dayId)
+      if (added.length > 0) {
+        touchDay(dayId)
+        const snapshot = getTripSnapshot(doc)
+        const target = findStop(snapshot, added[0] ?? "")?.dayId ?? POOL
+        ui().setCollapsed(target, false)
+        const step = undoManager.undoStack.at(-1)
+        if (announce && step) {
+          const index = snapshot.days.findIndex((day) => day.id === target)
+          const text =
+            index < 0
+              ? i18n.t("itinerary.addedToPool")
+              : i18n.t("itinerary.added", { day: i18n.t("common.dayN", { n: index + 1 }) })
+          offerUndo(doc, step, text)
+        }
+      }
       if (failure.limit) notifyTripLimit(failure.limit)
       return added
     },

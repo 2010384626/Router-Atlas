@@ -5,7 +5,8 @@ import { type RefObject, useEffect } from "react"
  * 页面上可能同时有多个搜索框（/dev/kit；编辑器里桌面与手机两套布局可能都渲染、只显示其一），
  * 所以只挂一个 document 监听，按挂载顺序取第一个可见的输入框。
  */
-const inputs = new Set<HTMLInputElement>()
+type SearchShortcutTarget = HTMLInputElement | HTMLButtonElement
+const inputs = new Set<SearchShortcutTarget>()
 
 function isTypingTarget(target: EventTarget | null) {
   return (
@@ -24,13 +25,17 @@ function onKeyDown(event: KeyboardEvent) {
   for (const input of inputs) {
     if (input.getClientRects().length === 0) continue
     event.preventDefault()
-    input.focus()
-    input.select()
+    if (input instanceof HTMLInputElement) {
+      input.focus()
+      input.select()
+    } else {
+      input.click()
+    }
     return
   }
 }
 
-export function useSlashShortcut(ref: RefObject<HTMLInputElement | null>) {
+export function useSlashShortcut(ref: RefObject<SearchShortcutTarget | null>) {
   useEffect(() => {
     const input = ref.current
     if (!input) return

@@ -1,10 +1,9 @@
-import { ChevronDown, MapPin, Plus, Search, SearchX, TriangleAlert, X } from "lucide-react"
+import { ChevronDown, Search, X } from "lucide-react"
 import { AnimatePresence, motion } from "motion/react"
 import {
   type FocusEvent,
   type KeyboardEvent,
   type MouseEvent,
-  type ReactNode,
   useId,
   useMemo,
   useRef,
@@ -17,12 +16,17 @@ import type { DemoStop } from "@/dev/fixtures/demoTrip"
 import { dur, ease } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import { AddTargetMenu, TargetDot, useTargetLabel } from "./AddTargetMenu"
+import { BoundSearchBar } from "./BoundSearchBar"
 import { demoDefaultTargetId, demoMissQuery, demoQuery, demoResults, demoTargets } from "./demoData"
+import type { SearchBinding } from "./GeoClient"
+import { ResultRow, SearchNotice } from "./SearchResults"
 import { useSlashShortcut } from "./useSlashShortcut"
 
 export type SearchBarDemo = "idle" | "results" | "empty" | "quota"
 
 export interface SearchBarProps {
+  /** Omit to keep the /dev/kit static examples. */
+  binding?: SearchBinding
   /** desktop：高 48px，宽 420px（平板 360px）；mobile：高 44px，宽度跟随父容器（手机顶栏里 flex-1） */
   variant?: "desktop" | "mobile"
   /** 一开始就展开结果面板（/dev/kit 的静态展示） */
@@ -51,7 +55,11 @@ function matchResults(query: string): DemoStop[] {
  * 搜索胶囊 + 结果面板（DESIGN.md §4.5）。M1 是静态数据：输入只在示例结果里匹配，"添加"只清空输入框。
  * 键盘：上下移动高亮、回车添加、Esc 关闭；全局 "/" 聚焦。
  */
-export function SearchBar({
+export function SearchBar({ binding, ...props }: SearchBarProps) {
+  return binding ? <BoundSearchBar binding={binding} {...props} /> : <DemoSearchBar {...props} />
+}
+
+function DemoSearchBar({
   variant = "desktop",
   defaultOpen = false,
   demo = "idle",
@@ -284,102 +292,5 @@ export function SearchBar({
         )}
       </AnimatePresence>
     </search>
-  )
-}
-
-interface ResultRowProps {
-  id: string
-  result: DemoStop
-  query: string
-  highlighted: boolean
-  onHighlight: () => void
-  onAdd: () => void
-}
-
-/** 一条结果（56px）：圆形图块 + 名称（匹配的字用品牌色）+ 地址 + 圆形"+"。高亮行底色 --surface-2、"+"变实心。 */
-function ResultRow({ id, result, query, highlighted, onHighlight, onAdd }: ResultRowProps) {
-  return (
-    // biome-ignore lint/a11y/useKeyWithClickEvents: 键盘由输入框（combobox + aria-activedescendant）统一处理，选项本身不接收焦点
-    <div
-      id={id}
-      role="option"
-      tabIndex={-1}
-      aria-selected={highlighted}
-      data-testid="search-result"
-      data-highlighted={highlighted || undefined}
-      onPointerMove={onHighlight}
-      onClick={onAdd}
-      className="group/result flex h-14 cursor-pointer items-center gap-3 rounded-md px-3 data-highlighted:bg-surface-2"
-    >
-      <span
-        aria-hidden="true"
-        className="grid size-9 shrink-0 place-items-center rounded-full bg-surface-sunken text-ink-2"
-      >
-        <MapPin className="size-[18px]" />
-      </span>
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="ellipsis text-heading text-ink">
-          <Highlighted text={result.name} query={query} />
-        </span>
-        <span className="ellipsis text-caption text-ink-3">{result.address}</span>
-      </span>
-      <span
-        aria-hidden="true"
-        className="grid size-7 shrink-0 place-items-center rounded-full bg-brand-tint text-brand-text transition-colors duration-200 ease-ra group-data-highlighted/result:bg-brand group-data-highlighted/result:text-on-brand"
-      >
-        <Plus className="size-4" />
-      </span>
-    </div>
-  )
-}
-
-/** 名称里与搜索词匹配的部分用 --brand-text（不区分大小写，标出所有出现位置）。 */
-function Highlighted({ text, query }: { text: string; query: string }) {
-  const haystack = text.toLowerCase()
-  const needle = query.toLowerCase()
-  if (!needle) return text
-  const parts: ReactNode[] = []
-  let from = 0
-  for (let at = haystack.indexOf(needle); at !== -1; at = haystack.indexOf(needle, from)) {
-    if (at > from) parts.push(text.slice(from, at))
-    parts.push(
-      <mark key={at} className="bg-transparent text-brand-text">
-        {text.slice(at, at + needle.length)}
-      </mark>,
-    )
-    from = at + needle.length
-  }
-  if (from < text.length) parts.push(text.slice(from))
-  return parts
-}
-
-/** 面板里的提示：无结果（中性）或额度用尽（警告色，DESIGN.md §2.3）。 */
-function SearchNotice({
-  tone = "neutral",
-  children,
-}: {
-  tone?: "neutral" | "warning"
-  children: ReactNode
-}) {
-  const warning = tone === "warning"
-  return (
-    <div
-      role="status"
-      data-testid={warning ? "search-quota" : "search-empty"}
-      className="flex items-center gap-3 px-5 py-4"
-    >
-      <span
-        aria-hidden="true"
-        className={cn(
-          "grid size-9 shrink-0 place-items-center rounded-full",
-          warning ? "bg-warning/12 text-warning" : "bg-surface-sunken text-ink-3",
-        )}
-      >
-        {warning ? <TriangleAlert className="size-[18px]" /> : <SearchX className="size-[18px]" />}
-      </span>
-      <p className={cn("min-w-0 flex-1 text-body", warning ? "text-warning" : "text-ink-2")}>
-        {children}
-      </p>
-    </div>
   )
 }

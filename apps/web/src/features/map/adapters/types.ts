@@ -1,0 +1,85 @@
+import type { LatLng } from "@route-atlas/core"
+
+export interface DayTone {
+  fill: string
+  on: string
+  edge: string
+}
+
+export interface MarkerSpec {
+  id: string
+  position: LatLng
+  kind: "stop" | "pool" | "preview"
+  label?: string
+  tone?: DayTone
+  name?: string
+  dayId?: string
+  dayTag?: string
+  selected?: boolean
+  hovered?: boolean
+  dimmed?: boolean
+  peerColor?: string
+}
+
+export interface RouteSpec {
+  id: string
+  tone: DayTone
+  dimmed?: boolean
+  arrows?: boolean
+  paths: LatLng[][]
+}
+
+export interface MapPadding {
+  top: number
+  right: number
+  bottom: number
+  left: number
+}
+
+export interface MapEvents {
+  click: { latLng: LatLng; poi?: { name: string; latLng: LatLng } }
+  markerClick: { id: string }
+  markerHover: { id: string | null }
+  dayTagClick: { dayId: string }
+  viewChange: undefined
+}
+
+export interface MapTarget {
+  center?: LatLng
+  zoom?: number
+  bounds?: LatLng[]
+}
+
+export interface MapAdapter {
+  mount(
+    el: HTMLElement,
+    init: { center: LatLng; zoom: number; theme: "light" | "dark" },
+  ): Promise<void>
+  destroy(): void
+  setTheme(theme: "light" | "dark"): void
+  setPadding(p: MapPadding): void
+  flyTo(target: MapTarget, options?: { duration?: number }): void
+  /** The geographic focus at the centre of the unobscured viewport. */
+  getCenter(): LatLng
+  getZoom(): number
+  isInteracting(): boolean
+  setMarkers(markers: MarkerSpec[]): void
+  setRoutes(routes: RouteSpec[]): void
+  animateRoutesTo(routes: RouteSpec[], options: { duration: number }): Promise<void>
+  on<E extends keyof MapEvents>(event: E, handler: (ev: MapEvents[E]) => void): () => void
+  project(p: LatLng): { x: number; y: number } | null
+}
+
+export interface MapDebugState {
+  readonly center: Readonly<LatLng>
+  readonly zoom: number
+  readonly markers: readonly MarkerSpec[]
+  readonly routes: readonly RouteSpec[]
+  readonly padding: Readonly<MapPadding>
+}
+
+declare global {
+  interface Window {
+    readonly __raMap?: MapDebugState
+  }
+}

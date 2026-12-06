@@ -88,7 +88,11 @@ export function AddTargetMenu({
           {targets.map((target, index) => (
             <Fragment key={target.id}>
               {target.kind === "pool" && index > 0 && <DropdownMenuSeparator />}
-              <DropdownMenuRadioItem value={target.id} icon={<TargetDot target={target} />}>
+              <DropdownMenuRadioItem
+                data-testid={`add-target-${target.id}`}
+                value={target.id}
+                icon={<TargetDot target={target} />}
+              >
                 <span className="flex min-w-0 items-center gap-2">
                   <span className="shrink-0">{label(target)}</span>
                   {target.kind === "day" && target.title && (
