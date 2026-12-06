@@ -61,6 +61,7 @@ function TripEditor({ doc }: { doc: Y.Doc }) {
       ? targetChoice.id
       : activeDayId
   const [adapter, setAdapter] = useState<MapAdapter | null>(null)
+  const [panelCollapsed, setPanelCollapsed] = useState(false)
   const controls = useMapControls(adapter, snapshot)
   const [preview, setPreview] = useState<Place | null>(null)
   const [batchLines, setBatchLines] = useState<string[] | null>(null)
@@ -75,9 +76,10 @@ function TripEditor({ doc }: { doc: Y.Doc }) {
   const onMapClick = useCallback(
     (event: MapEvents["click"]) => {
       setPreview(null)
+      closePick()
       pick(event)
     },
-    [pick],
+    [closePick, pick],
   )
   const onTargetChange = (id: string) => {
     if (id !== POOL) useTripUi.getState().setActiveDay(id)
@@ -113,6 +115,8 @@ function TripEditor({ doc }: { doc: Y.Doc }) {
   return (
     <>
       <EditorShell
+        collapsed={panelCollapsed}
+        onCollapsedChange={setPanelCollapsed}
         map={
           <>
             <MapCanvas
@@ -120,6 +124,10 @@ function TripEditor({ doc }: { doc: Y.Doc }) {
               preview={picked?.place ?? preview}
               onMapClick={onMapClick}
               onReady={setAdapter}
+              onRevealStop={() => {
+                setPanelCollapsed(false)
+                closePick()
+              }}
             />
             {adapter && picked && (
               <MapPickLayer
@@ -198,7 +206,7 @@ function TripEditor({ doc }: { doc: Y.Doc }) {
                 region: snapshot.meta.regionName,
                 onCancel: () => setBatchLines(null),
                 onConfirm: (places) => {
-                  const added = actions.addPlaces(places, POOL, { announce: true })
+                  const added = actions.addPlaces(places, POOL, { announce: true, atomic: true })
                   if (!added.length) return false
                   setBatchLines(null)
                   return true

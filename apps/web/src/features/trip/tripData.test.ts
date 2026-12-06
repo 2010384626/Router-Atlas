@@ -1,4 +1,4 @@
-import { addDay, initTripDoc, type Place, POOL } from "@route-atlas/core"
+import { addDay, initTripDoc, LIMITS, type Place, POOL } from "@route-atlas/core"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import * as Y from "yjs"
 import { notify } from "@/components/ui/toaster"
@@ -189,6 +189,52 @@ describe("createTripActions", () => {
     actions.moveStop(extra ?? "", { dayId: day1, index: 0 })
     expect(getTripSnapshot(doc)).toBe(before)
     expect(notify.message).toHaveBeenCalledTimes(2)
+  })
+
+  it("rejects a batch that exceeds remaining capacity without writing or adding an undo step", () => {
+    const { doc, actions, undoManager } = newTrip()
+    actions.addPlaces(
+      Array.from({ length: LIMITS.stopsTotalMax - 1 }, (_, i) => place(i)),
+      POOL,
+    )
+    const before = getTripSnapshot(doc)
+    const undoCount = undoManager.undoStack.length
+    const updates = vi.fn()
+    doc.on("update", updates)
+
+    const added = actions.addPlaces([place(400), place(401)], POOL, {
+      announce: true,
+      atomic: true,
+    })
+
+    expect(added).toEqual([])
+    expect(getTripSnapshot(doc)).toBe(before)
+    expect(updates).not.toHaveBeenCalled()
+    expect(undoManager.undoStack).toHaveLength(undoCount)
+    expect(notify.message).toHaveBeenCalledTimes(1)
+    expect(notify.undo).not.toHaveBeenCalled()
+
+    // After skipping a row, the remaining selection fits and remains one undo step.
+    expect(actions.addPlaces([place(400)], POOL, { atomic: true })).toHaveLength(1)
+    expect(getTripSnapshot(doc).stopCount).toBe(LIMITS.stopsTotalMax)
+    undoManager.undo()
+    expect(getTripSnapshot(doc).stopCount).toBe(before.stopCount)
+    doc.destroy()
+  })
+
+  it("checks the whole batch against the target day's capacity", () => {
+    const { doc, actions, day1, undoManager } = newTrip()
+    actions.addPlaces(
+      Array.from({ length: LIMITS.stopsPerDayMax - 1 }, (_, i) => place(i)),
+      day1,
+    )
+    const before = getTripSnapshot(doc)
+
+    expect(actions.addPlaces([place(50), place(51)], day1, { atomic: true })).toEqual([])
+    expect(getTripSnapshot(doc)).toBe(before)
+    expect(undoManager.undoStack).toHaveLength(1)
+    expect(notify.message).toHaveBeenCalledTimes(1)
+    doc.destroy()
   })
 
   it("clears selection, focus and the active day when their day is removed", () => {

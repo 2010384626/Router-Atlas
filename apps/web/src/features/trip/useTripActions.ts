@@ -1,6 +1,7 @@
 import {
   addDay,
   addStop,
+  LIMITS,
   LOCAL_ORIGIN,
   moveStop,
   type Place,
@@ -31,10 +32,14 @@ export const LOCAL_USER_ID = "local"
 export interface TripEditorActions extends TripActions {
   /**
    * 把多个地方加到某一天（或 POOL）的末尾：同一个事务，撤销栈里只占一步。
-   * 放不下时加到上限为止并提示原因。返回新站点的 id。
+   * 默认放不下时加到上限并提示原因；atomic 为 true 时，容量不足就拒绝整个批次。返回新站点的 id。
    * M2 只有开发用的"加入示例站点"在用；M3 的批量导入同样需要"一次加入多个"。
    */
-  addPlaces(places: readonly Place[], dayId: string, options?: { announce?: boolean }): string[]
+  addPlaces(
+    places: readonly Place[],
+    dayId: string,
+    options?: { announce?: boolean; atomic?: boolean },
+  ): string[]
 }
 
 export interface UseTripActionsOptions {
@@ -158,10 +163,21 @@ export function createTripActions(doc: Y.Doc, userId: string = LOCAL_USER_ID): T
     renameTrip(title) {
       run(() => updateMeta(doc, { title }))
     },
-    addPlaces(places, dayId, { announce = false } = {}) {
+    addPlaces(places, dayId, { announce = false, atomic = false } = {}) {
       const added: string[] = []
       const failure: { limit?: TripLimitError } = {}
-      run(() =>
+      run(() => {
+        // 批量确认前检查整批容量，失败时保留对话框及用户选择，不留下部分导入。
+        if (atomic) {
+          const snapshot = getTripSnapshot(doc)
+          if (snapshot.stopCount + places.length > LIMITS.stopsTotalMax) {
+            throw new TripLimitError("stopsTotal", LIMITS.stopsTotalMax)
+          }
+          const day = snapshot.days.find((item) => item.id === dayId)
+          if (day && day.stops.length + places.length > LIMITS.stopsPerDayMax) {
+            throw new TripLimitError("stopsPerDay", LIMITS.stopsPerDayMax)
+          }
+        }
         // 外层事务把多次 addStop 合成一次更新、一个撤销步骤（Yjs 的嵌套 transact 沿用外层事务与 origin）
         doc.transact(() => {
           for (const place of places) {
@@ -173,8 +189,8 @@ export function createTripActions(doc: Y.Doc, userId: string = LOCAL_USER_ID): T
               break
             }
           }
-        }, LOCAL_ORIGIN),
-      )
+        }, LOCAL_ORIGIN)
+      })
       if (added.length > 0) {
         touchDay(dayId)
         const snapshot = getTripSnapshot(doc)

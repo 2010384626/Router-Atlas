@@ -50,6 +50,11 @@ export interface MapTarget {
   bounds?: LatLng[]
 }
 
+export interface RouteUpdateOptions {
+  /** Draw the newly appended final segment of this day, leaving existing segments intact. */
+  revealLastSegment?: string
+}
+
 export interface MapAdapter {
   mount(
     el: HTMLElement,
@@ -64,7 +69,7 @@ export interface MapAdapter {
   getZoom(): number
   isInteracting(): boolean
   setMarkers(markers: MarkerSpec[]): void
-  setRoutes(routes: RouteSpec[]): void
+  setRoutes(routes: RouteSpec[], options?: RouteUpdateOptions): void
   animateRoutesTo(routes: RouteSpec[], options: { duration: number }): Promise<void>
   on<E extends keyof MapEvents>(event: E, handler: (ev: MapEvents[E]) => void): () => void
   project(p: LatLng): { x: number; y: number } | null

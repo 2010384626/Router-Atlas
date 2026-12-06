@@ -91,6 +91,7 @@ export function AddTargetMenu({
               <DropdownMenuRadioItem
                 data-testid={`add-target-${target.id}`}
                 value={target.id}
+                closeOnClick
                 icon={<TargetDot target={target} />}
               >
                 <span className="flex min-w-0 items-center gap-2">

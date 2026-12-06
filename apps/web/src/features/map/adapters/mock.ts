@@ -1,7 +1,7 @@
 import type { LatLng } from "@route-atlas/core"
 import { mercatorProject, mercatorUnproject } from "@route-atlas/core/geo"
 import { cubicBezier } from "motion"
-import { ease } from "@/lib/motion"
+import { dur, ease } from "@/lib/motion"
 import { createMarkerEl, prefersReducedMotion, updateMarkerEl } from "../markerDom"
 import type {
   MapAdapter,
@@ -11,6 +11,7 @@ import type {
   MapTarget,
   MarkerSpec,
   RouteSpec,
+  RouteUpdateOptions,
 } from "./types"
 import {
   clampZoom,
@@ -19,6 +20,7 @@ import {
   interpolatePosition,
   interpolateRoutes,
   projectPoint,
+  tracePath,
   unprojectPoint,
   type Viewport,
   visibleArea,
@@ -56,6 +58,8 @@ export class MockMapAdapter implements MapAdapter {
   private resize: ResizeObserver | null = null
   private viewFrame = 0
   private routeFrame = 0
+  private revealFrame = 0
+  private reveal: { route: RouteSpec; progress: number } | null = null
   private finishRoutes: (() => void) | null = null
   private pointers = new Map<number, Pixel>()
   private gestureOrigin: Pixel | null = null
@@ -123,6 +127,7 @@ export class MockMapAdapter implements MapAdapter {
     this.resize?.disconnect()
     this.cancelFlight()
     this.cancelRouteAnimation()
+    this.cancelReveal()
     for (const id of this.pointers.keys()) {
       if (this.root?.hasPointerCapture(id)) this.root.releasePointerCapture(id)
     }
@@ -233,14 +238,46 @@ export class MockMapAdapter implements MapAdapter {
     this.renderMarkers()
   }
 
-  setRoutes(routes: RouteSpec[]) {
+  setRoutes(routes: RouteSpec[], options: RouteUpdateOptions = {}) {
     this.cancelRouteAnimation()
+    // Preserve the animation across marker/hover/theme renders with unchanged geometry.
+    if (
+      this.reveal &&
+      !routes.some(
+        (route) =>
+          route.id === this.reveal?.route.id &&
+          JSON.stringify(route.paths) === JSON.stringify(this.reveal.route.paths),
+      )
+    )
+      this.cancelReveal()
     this.routes = structuredClone(routes)
+    const revealRoute = routes.find((route) => route.id === options.revealLastSegment)
+    if (revealRoute?.paths.length && !prefersReducedMotion()) {
+      this.cancelReveal()
+      const reveal = { route: structuredClone(revealRoute), progress: 0 }
+      this.reveal = reveal
+      const start = performance.now()
+      const frame = (now: number) => {
+        const progress = Math.min(1, (now - start) / (dur.slow * 1000))
+        reveal.progress = easing(progress)
+        this.renderRoutes()
+        if (progress < 1) this.revealFrame = requestAnimationFrame(frame)
+        else {
+          this.revealFrame = 0
+          if (this.reveal === reveal) this.reveal = null
+          this.renderRoutes()
+        }
+      }
+      this.revealFrame = requestAnimationFrame(frame)
+    } else if (revealRoute) {
+      this.cancelReveal()
+    }
     this.renderRoutes()
   }
 
   animateRoutesTo(routes: RouteSpec[], { duration }: { duration: number }): Promise<void> {
     this.cancelRouteAnimation()
+    this.cancelReveal()
     const to = structuredClone(routes)
     if (!this.root || duration <= 0 || prefersReducedMotion()) {
       this.routes = to
@@ -339,7 +376,13 @@ export class MockMapAdapter implements MapAdapter {
         this.routeElements.set(route.id, group)
       }
       const [edge, fill, arrows] = Array.from(group.children)
-      const points = route.paths.map((path) =>
+      const revealing = this.reveal?.route.id === route.id ? this.reveal : null
+      const paths = revealing
+        ? route.paths.map((path, index) =>
+            index === route.paths.length - 1 ? tracePath(path, revealing.progress) : path,
+          )
+        : route.paths
+      const points = paths.map((path) =>
         path.map((point) => projectPoint(point, this.center, this.zoom, this.viewport)),
       )
       const d = points
@@ -416,6 +459,12 @@ export class MockMapAdapter implements MapAdapter {
     this.routeFrame = 0
     this.finishRoutes?.()
     this.finishRoutes = null
+  }
+
+  private cancelReveal() {
+    cancelAnimationFrame(this.revealFrame)
+    this.revealFrame = 0
+    this.reveal = null
   }
 
   private pixel(event: { clientX: number; clientY: number }): Pixel {

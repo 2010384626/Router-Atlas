@@ -86,6 +86,33 @@ export function interpolatePosition(a: LatLng, b: LatLng, t: number): LatLng {
   })
 }
 
+/** Reveal a prefix of the existing polyline; its bends never change while it is drawn. */
+export function tracePath(path: LatLng[], progress: number): LatLng[] {
+  if (progress >= 1 || path.length < 2) return path
+  const first = path[0]
+  if (!first) return []
+  if (progress <= 0) return [first]
+  const projected = path.map(mercatorProject)
+  const lengths = projected.slice(1).map((point, index) => {
+    const previous = projected[index] ?? point
+    return Math.hypot(mercatorDeltaX(previous.x, point.x), point.y - previous.y)
+  })
+  let remaining = lengths.reduce((sum, length) => sum + length, 0) * progress
+  const visible = [first]
+  for (const [index, length] of lengths.entries()) {
+    const a = path[index]
+    const b = path[index + 1]
+    if (!a || !b) continue
+    if (remaining < length) {
+      visible.push(interpolatePosition(a, b, remaining / length))
+      break
+    }
+    visible.push(b)
+    remaining -= length
+  }
+  return visible
+}
+
 function samplePath(path: LatLng[], fraction: number): LatLng | undefined {
   const index = fraction * (path.length - 1)
   const a = path[Math.floor(index)]

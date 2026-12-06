@@ -114,6 +114,7 @@ function SearchSession({
   const [open, setOpen] = useState(false)
   const [focused, setFocused] = useState(false)
   const [highlight, setHighlight] = useState(0)
+  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null)
   const [composing, setComposing] = useState(false)
   const [retry, setRetry] = useState(0)
   const [state, setState] = useState<SuggestionState>({
@@ -134,7 +135,11 @@ function SearchSession({
   const status = current ? state.status : "loading"
   const results = current && state.status === "ready" ? state.results : []
   const activeIndex = results.length ? Math.min(highlight, results.length - 1) : -1
-  const preview = expanded && focused && activeIndex >= 0 ? results[activeIndex] : null
+  const previewIndex = hoveredIndex ?? activeIndex
+  const preview =
+    expanded && previewIndex >= 0 && (focused || hoveredIndex !== null)
+      ? results[previewIndex]
+      : null
   const targets = addTargets(binding.targets)
   const target = targets.find((item) => item.id === binding.targetId) ?? targets[0]
   const optionId = (index: number) => `${id}-result-${index}`
@@ -162,6 +167,7 @@ function SearchSession({
   function changeQuery(value: string) {
     setQuery(value)
     setHighlight(0)
+    setHoveredIndex(null)
     setOpen(true)
     binding.onPreview(null)
   }
@@ -186,6 +192,7 @@ function SearchSession({
       if (!trimmed) return
       event.preventDefault()
       setOpen(true)
+      setHoveredIndex(null)
       if (expanded && results.length) {
         const step = event.key === "ArrowDown" ? 1 : -1
         const next = (Math.max(activeIndex, 0) + step + results.length) % results.length
@@ -211,13 +218,14 @@ function SearchSession({
   function onBlur(event: FocusEvent<HTMLElement>) {
     // Any input blur removes the preview, including entering the target menu.
     binding.onPreview(null)
+    setFocused(false)
+    setHoveredIndex(null)
     const next = event.relatedTarget
     if (
       next instanceof Element &&
       (rootRef.current?.contains(next) || next.closest('[role="menu"]'))
     )
       return
-    setFocused(false)
     setOpen(false)
   }
 
@@ -366,6 +374,7 @@ function SearchSession({
                     "overflow-y-auto overscroll-contain p-2",
                     mobile ? "min-h-0 flex-1" : "max-h-[464px]",
                   )}
+                  onPointerLeave={() => setHoveredIndex(null)}
                 >
                   {results.map((place, index) => (
                     <ResultRow
@@ -376,7 +385,7 @@ function SearchSession({
                       highlighted={index === activeIndex}
                       onHighlight={() => {
                         setHighlight(index)
-                        binding.onPreview(place)
+                        setHoveredIndex(index)
                       }}
                       onAdd={() => add(place)}
                     />

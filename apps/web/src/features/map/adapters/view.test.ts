@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest"
 import type { RouteSpec } from "./types"
-import { fitPoints, interpolateRoutes, projectPoint, unprojectPoint, visibleArea } from "./view"
+import {
+  fitPoints,
+  interpolateRoutes,
+  projectPoint,
+  tracePath,
+  unprojectPoint,
+  visibleArea,
+} from "./view"
 
 const viewport = { width: 1440, height: 900, padding: { left: 396, top: 0, right: 0, bottom: 0 } }
 const center = { lat: 30.67, lng: 104.06 }
@@ -92,5 +99,26 @@ describe("route interpolation", () => {
     expect(interpolateRoutes([a], [], 0.5)).toEqual([])
     expect(interpolateRoutes([a], [{ ...a, paths: [] }], 0.5)[0]?.paths[0]).toHaveLength(2)
     expect(interpolateRoutes([], [{ ...a, paths: [] }], 0.5)[0]?.paths).toEqual([])
+  })
+})
+
+describe("drawing a new route segment", () => {
+  it("follows the existing bends by distance instead of morphing the curve", () => {
+    const path = [
+      { lat: 0, lng: 0 },
+      { lat: 0, lng: 1 },
+      { lat: 0, lng: 4 },
+    ]
+    expect(tracePath(path, 0)).toEqual([path[0]])
+    const halfway = tracePath(path, 0.5)
+    expect(halfway.slice(0, -1)).toEqual(path.slice(0, 2))
+    expect(halfway.at(-1)?.lng).toBeCloseTo(2, 8)
+    expect(tracePath(path, 1)).toEqual(path)
+  })
+
+  it("keeps duplicate points and empty paths finite", () => {
+    expect(tracePath([], 0.5)).toEqual([])
+    expect(tracePath([center], 0.5)).toEqual([center])
+    expect(tracePath([center, center], 0.5)).toEqual([center, center])
   })
 })

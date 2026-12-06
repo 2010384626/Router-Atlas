@@ -5,7 +5,7 @@ import { cssSpring } from "@/features/itinerary/springCss"
 import { useTripUi } from "@/features/trip/uiStore"
 import { useTheme } from "@/lib/theme"
 import { createMapAdapter } from "./adapters"
-import type { MapAdapter, MapEvents, MapPadding } from "./adapters/types"
+import type { MapAdapter, MapEvents, MapPadding, RouteSpec } from "./adapters/types"
 import { dayTone } from "./dayTone"
 import { MapLoadError } from "./MapLoadError"
 import { prefersReducedMotion } from "./markerDom"
@@ -16,10 +16,17 @@ export interface MapCanvasProps {
   snapshot: TripSnapshot
   preview?: Place | null
   onMapClick?: (event: MapEvents["click"]) => void
+  onRevealStop?: () => void
   onReady?: (adapter: MapAdapter | null) => void
 }
 
-export function MapCanvas({ snapshot, preview, onMapClick, onReady }: MapCanvasProps) {
+export function MapCanvas({
+  snapshot,
+  preview,
+  onMapClick,
+  onRevealStop,
+  onReady,
+}: MapCanvasProps) {
   const { t } = useTranslation()
   const theme = useTheme()
   const selectedStopId = useTripUi((s) => s.selectedStopId)
@@ -32,11 +39,12 @@ export function MapCanvas({ snapshot, preview, onMapClick, onReady }: MapCanvasP
   const [attempt, setAttempt] = useState(0)
   const [hoveredStopId, setHoveredStopId] = useState<string | null>(null)
   const previousSnapshot = useRef(snapshot)
+  const previousRoutes = useRef<RouteSpec[] | null>(null)
   const padding = useRef<MapPadding>({ top: 0, right: 0, bottom: 0, left: 0 })
   const previousSelection = useRef("")
   const previousFocus = useRef<string | null>(null)
-  const latest = useRef({ snapshot, theme, onMapClick })
-  latest.current = { snapshot, theme, onMapClick }
+  const latest = useRef({ snapshot, theme, onMapClick, onRevealStop })
+  latest.current = { snapshot, theme, onMapClick, onRevealStop }
 
   useEffect(() => {
     const element = host.current
@@ -58,6 +66,7 @@ export function MapCanvas({ snapshot, preview, onMapClick, onReady }: MapCanvasP
     const markerClick = ({ id }: MapEvents["markerClick"]) => {
       const stop = allStops(latest.current.snapshot).find((item) => item.id === id)
       if (!stop) return
+      latest.current.onRevealStop?.()
       previousSelection.current = `${id}/${id}`
       const ui = useTripUi.getState()
       ui.setCollapsed(stop.dayId, false)
@@ -164,7 +173,36 @@ export function MapCanvas({ snapshot, preview, onMapClick, onReady }: MapCanvasP
       dayLabel: (n) => t("common.dayN", { n }),
     })
     adapter.setMarkers(specs.markers)
-    adapter.setRoutes(specs.routes)
+    const previous = previousRoutes.current
+    const previousStopIds = new Set(allStops(previousSnapshot.current).map((stop) => stop.id))
+    const added = allStops(snapshot).filter((stop) => !previousStopIds.has(stop.id))
+    let revealLastSegment: string | undefined
+    if (added.length === 1 && previous) {
+      const addedStop = added[0]
+      if (addedStop) {
+        const day = snapshot.days.find((item) => item.id === addedStop.dayId)
+        const isLastStop = day?.stops.at(-1)?.id === addedStop.id
+        const previousDay = previousSnapshot.current.days.find(
+          (item) => item.id === addedStop.dayId,
+        )
+        const followsPreviousStop = day?.stops.at(-2)?.id === previousDay?.stops.at(-1)?.id
+        // A day with one place has no route yet; its first segment still grows on append.
+        const oldPaths = previous.find((route) => route.id === addedStop.dayId)?.paths ?? []
+        const newRoute = specs.routes.find((route) => route.id === addedStop.dayId)
+        if (
+          isLastStop &&
+          followsPreviousStop &&
+          newRoute &&
+          newRoute.paths.length === oldPaths.length + 1 &&
+          oldPaths.every(
+            (path, index) => JSON.stringify(path) === JSON.stringify(newRoute.paths[index]),
+          )
+        )
+          revealLastSegment = newRoute.id
+      }
+    }
+    adapter.setRoutes(specs.routes, { revealLastSegment })
+    previousRoutes.current = specs.routes.map((route) => structuredClone(route))
   }, [
     adapter,
     snapshot,
