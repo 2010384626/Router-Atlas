@@ -1,0 +1,83 @@
+import { type ErrorCode, isErrorCode, type Me } from "@route-atlas/core"
+import { i18n } from "./i18n"
+
+export class ApiError extends Error {
+  constructor(
+    public readonly code: ErrorCode,
+    public readonly status = 0,
+  ) {
+    super(code)
+  }
+}
+
+export function errorCode(error: unknown): ErrorCode {
+  return error instanceof ApiError ? error.code : "INTERNAL"
+}
+
+let guestRequest: Promise<Me> | null = null
+let guestVersion = 0
+const guestListeners = new Set<(me: Me) => void>()
+
+/** Keep identity-dependent caches in sync without coupling this transport to Query. */
+export function onGuest(listener: (me: Me) => void): () => void {
+  guestListeners.add(listener)
+  return () => guestListeners.delete(listener)
+}
+
+/** Concurrent 401s share one guest request. Never retry an authenticated request twice. */
+export function ensureGuest(): Promise<Me> {
+  if (!guestRequest) {
+    guestRequest = send<Me>("/auth/guest", {
+      method: "POST",
+      body: JSON.stringify({ locale: i18n.resolvedLanguage === "zh-CN" ? "zh-CN" : "en" }),
+    })
+      .then((me) => {
+        guestVersion++
+        for (const listener of guestListeners) listener(me)
+        return me
+      })
+      .finally(() => {
+        guestRequest = null
+      })
+  }
+  return guestRequest
+}
+
+async function send<T>(path: string, init: RequestInit = {}): Promise<T> {
+  init.signal?.throwIfAborted()
+  const headers = new Headers(init.headers)
+  if (init.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json")
+  let response: Response
+  try {
+    response = await fetch(`/api${path}`, {
+      ...init,
+      credentials: "same-origin",
+      headers,
+    })
+  } catch (error) {
+    if (init.signal?.aborted) throw error
+    throw new ApiError("NETWORK")
+  }
+  if (!response.ok) {
+    const body = await response.json().catch(() => null)
+    throw new ApiError(
+      isErrorCode(body?.error?.code) ? body.error.code : "INTERNAL",
+      response.status,
+    )
+  }
+  if (response.status === 204) return undefined as T
+  return response.json() as Promise<T>
+}
+
+export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const version = guestVersion
+  try {
+    return await send<T>(path, init)
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status !== 401 || init.signal?.aborted) throw error
+    // Another request may already have recovered while this response was in flight.
+    if (version === guestVersion) await ensureGuest()
+    init.signal?.throwIfAborted()
+    return send<T>(path, init)
+  }
+}

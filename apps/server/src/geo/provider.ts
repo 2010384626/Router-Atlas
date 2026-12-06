@@ -1,0 +1,36 @@
+import type { LatLng, Place, Region, TravelMode } from "@route-atlas/core"
+import { ApiError } from "../lib/errors"
+
+export interface Cell {
+  distanceM: number
+  durationS: number
+}
+
+export interface SuggestOptions {
+  region?: string
+  near?: LatLng
+}
+
+export interface GeoProvider {
+  readonly kind: "mock" | "tencent"
+  suggest(q: string, opts?: SuggestOptions): Promise<Place[]>
+  reverse(point: LatLng): Promise<Place>
+  matrix(mode: TravelMode, from: LatLng[], to: LatLng[]): Promise<Cell[][]>
+  regions(q: string): Promise<Region[]>
+}
+
+export class QuotaExceeded extends ApiError {
+  constructor() {
+    super(503, "GEO_QUOTA", "The daily geographic service quota is exhausted")
+  }
+}
+
+export class UpstreamError extends ApiError {
+  constructor() {
+    super(503, "UPSTREAM_ERROR", "The geographic service is unavailable")
+  }
+}
+
+export function roundPoint(point: LatLng): LatLng {
+  return { lat: Number(point.lat.toFixed(6)), lng: Number(point.lng.toFixed(6)) }
+}

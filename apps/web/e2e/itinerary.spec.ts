@@ -1,9 +1,10 @@
 import { expect, type Locator, type Page, type TestInfo, test } from "@playwright/test"
+import { openServerTrip } from "./tripSetup"
 
 /**
  * M2 验收（PLAN.md §11）：本机行程文档（y-indexeddb）+ 行程面板。
  *
- * - 每个用例打开自己的行程（/trip/e2e-<testId>）：本机库互不干扰（Playwright 每个用例本来就是独立的浏览器上下文）。
+ * - 每个用例创建真实访客与服务端行程：本机库互不干扰（Playwright 每个用例都是独立的浏览器上下文）。
  * - 只用 data-testid 与 data-* 属性定位，不用界面文字（PLAN.md §12）：
  *   stop-card[data-stop-id][data-day-id]、day-section[data-day-id]、pool-section[data-day-id="pool"]、
  *   stop-card-handle（dnd-kit 的拖拽手柄）、day-section-more → day-menu-delete → confirm-dialog-*、
@@ -12,12 +13,12 @@ import { expect, type Locator, type Page, type TestInfo, test } from "@playwrigh
  */
 test.use({ viewport: { width: 1440, height: 1600 } })
 
-function tripIdOf(testInfo: TestInfo) {
+function tripTitleOf(testInfo: TestInfo) {
   return `e2e-${testInfo.testId}`
 }
 
-async function openTrip(page: Page, tripId: string) {
-  await page.goto(`/trip/${tripId}`)
+async function openTrip(page: Page, title: string) {
+  await openServerTrip(page, title)
   await expect(page.getByTestId("itinerary-list")).toBeVisible()
 }
 
@@ -88,7 +89,8 @@ async function keyboardMove(page: Page, card: Locator, key: "ArrowDown" | "Arrow
  * 等本机持久化写完再刷新：在同一个库上开一个只读事务。
  * IndexedDB 的只读事务要等此前创建、范围重叠的读写事务全部结束才会开始，所以它完成时，之前的修改都已落盘。
  */
-async function flushPersistence(page: Page, tripId: string) {
+async function flushPersistence(page: Page) {
+  const tripId = new URL(page.url()).pathname.split("/")[2]
   await page.evaluate(async (name) => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open(name)
@@ -109,7 +111,7 @@ async function flushPersistence(page: Page, tripId: string) {
 }
 
 test("新行程：一个空的 Day 1，撤销与重做都不可用", async ({ page }, testInfo) => {
-  await openTrip(page, tripIdOf(testInfo))
+  await openTrip(page, tripTitleOf(testInfo))
   await expect(daySections(page)).toHaveCount(1)
   await expect(page.getByTestId("stop-card")).toHaveCount(0)
   await expect(poolSection(page)).toBeVisible()
@@ -119,15 +121,14 @@ test("新行程：一个空的 Day 1，撤销与重做都不可用", async ({ pa
 
   // 刷新后还是同一个行程：不会再初始化出第二个 Day 1
   const [day1] = await dayIds(page)
-  await flushPersistence(page, tripIdOf(testInfo))
+  await flushPersistence(page)
   await page.reload()
   await expect(page.getByTestId("itinerary-list")).toBeVisible()
   expect(await dayIds(page)).toEqual([day1])
 })
 
 test("加示例 → 拖动改顺序 → 拖到 Day 2 → 刷新后保持", async ({ page }, testInfo) => {
-  const tripId = tripIdOf(testInfo)
-  await openTrip(page, tripId)
+  await openTrip(page, tripTitleOf(testInfo))
   const [day1] = await dayIds(page)
   if (!day1) throw new Error("no Day 1")
 
@@ -157,7 +158,7 @@ test("加示例 → 拖动改顺序 → 拖到 Day 2 → 刷新后保持", async
   await expect(cardIn(daySection(page, day2), c)).toHaveAttribute("data-day-id", day2)
 
   // 刷新：顺序与 Day 2 的归属都还在
-  await flushPersistence(page, tripId)
+  await flushPersistence(page)
   await page.reload()
   await expect(page.getByTestId("itinerary-list")).toBeVisible()
   expect(await dayIds(page)).toEqual([day1, day2])
@@ -166,7 +167,7 @@ test("加示例 → 拖动改顺序 → 拖到 Day 2 → 刷新后保持", async
 })
 
 test("撤销 / 重做：快捷键与底栏按钮", async ({ page }, testInfo) => {
-  await openTrip(page, tripIdOf(testInfo))
+  await openTrip(page, tripTitleOf(testInfo))
   const [day1] = await dayIds(page)
   if (!day1) throw new Error("no Day 1")
   const undo = page.getByTestId("undo")
@@ -223,8 +224,7 @@ test("撤销 / 重做：快捷键与底栏按钮", async ({ page }, testInfo) =>
 })
 
 test("删除一天：确认后这一天的地方移到待安排", async ({ page }, testInfo) => {
-  const tripId = tripIdOf(testInfo)
-  await openTrip(page, tripId)
+  await openTrip(page, tripTitleOf(testInfo))
   const [day1] = await dayIds(page)
   if (!day1) throw new Error("no Day 1")
   const ids = await addSamples(page, day1)
@@ -252,7 +252,7 @@ test("删除一天：确认后这一天的地方移到待安排", async ({ page 
   }
 
   // 刷新后仍在待安排
-  await flushPersistence(page, tripId)
+  await flushPersistence(page)
   await page.reload()
   await expect(page.getByTestId("itinerary-list")).toBeVisible()
   await expect(daySections(page)).toHaveCount(1)

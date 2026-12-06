@@ -11,6 +11,8 @@ const WEB_PORT = 5174
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
+  // Cold Vite transforms plus six visual pages overload ten concurrent Chromium workers.
+  workers: 4,
   forbidOnly: !!process.env.CI,
   retries: 0,
   reporter: [["list"]],
@@ -30,6 +32,7 @@ export default defineConfig({
       timeout: 60_000,
       env: {
         NODE_ENV: "test",
+        SESSION_SECRET: "route-atlas-e2e-session-secret-at-least-32-characters",
         PORT: String(SERVER_PORT),
         GEO_PROVIDER: "mock",
         DATABASE_URL: "file:./data/e2e.db",

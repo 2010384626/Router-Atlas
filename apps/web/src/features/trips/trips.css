@@ -1,0 +1,32 @@
+.home-header[data-scrolled="true"] {
+  background: var(--glass-bg);
+  border-bottom: 1px solid var(--glass-line);
+  backdrop-filter: blur(20px) saturate(1.6);
+}
+@supports not (backdrop-filter: blur(1px)) {
+  .home-header[data-scrolled="true"] {
+    background: var(--surface);
+  }
+}
+.trip-card {
+  box-shadow: var(--shadow-trip);
+  transition:
+    box-shadow 200ms var(--ease-ra),
+    translate 200ms var(--ease-ra);
+}
+.trip-card:hover {
+  box-shadow: var(--shadow-panel);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .trip-card:hover {
+    translate: 0 -2px;
+  }
+}
+.trip-thumbnail {
+  background: linear-gradient(135deg, var(--day-tint), var(--surface-2));
+}
+.trip-thumbnail-dots {
+  background-image: radial-gradient(circle, var(--line-strong) 1px, transparent 1px);
+  background-size: 20px 20px;
+  opacity: 0.4;
+}

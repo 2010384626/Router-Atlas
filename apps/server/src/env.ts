@@ -1,22 +1,66 @@
 import { existsSync, readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { parseEnv } from "node:util"
+import { z } from "zod"
+import { WORKSPACE_DIRECTORY } from "./paths"
 
-/**
- * 读取仓库根目录的 .env（如果存在）。已经存在于进程环境里的变量优先，不会被覆盖，
- * 这样端到端测试可以用 GEO_PROVIDER=mock 等变量盖过 .env 里的真实配置。
- * M4 会在这里加上 zod 校验。
- */
-const ROOT_ENV_FILE = resolve(import.meta.dirname, "../../../.env")
+const EnvSchema = z
+  .object({
+    NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+    PORT: z.coerce.number().int().min(1).max(65535).default(8787),
+    DATABASE_URL: z.string().min(1).default("file:./data/route-atlas.db"),
+    SESSION_SECRET: z.string().min(32),
+    PUBLIC_ORIGIN: z
+      .url()
+      .refine((value) => {
+        const url = new URL(value)
+        return (
+          ["http:", "https:"].includes(url.protocol) &&
+          !url.username &&
+          !url.password &&
+          url.pathname === "/" &&
+          !url.search &&
+          !url.hash
+        )
+      })
+      .default("http://localhost:5173")
+      .transform((value) => new URL(value).origin),
+    GEO_PROVIDER: z.enum(["mock", "tencent"]).default("mock"),
+    TENCENT_WS_KEY: z.string().default(""),
+    TENCENT_WS_SK: z.string().default(""),
+    TENCENT_WEB_SK: z.string().default(""),
+    GEO_DAILY_LIMIT_SUGGEST: z.coerce.number().int().nonnegative().default(800),
+    GEO_DAILY_LIMIT_REVERSE: z.coerce.number().int().nonnegative().default(800),
+    GEO_DAILY_LIMIT_MATRIX_PAIRS: z.coerce.number().int().nonnegative().default(4000),
+  })
+  .superRefine((value, ctx) => {
+    if (value.GEO_PROVIDER === "tencent" && !value.TENCENT_WS_KEY) {
+      ctx.addIssue({ code: "custom", path: ["TENCENT_WS_KEY"], message: "Required for Tencent" })
+    }
+    if (value.GEO_PROVIDER === "tencent" && !value.TENCENT_WS_SK) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["TENCENT_WS_SK"],
+        message: "Required for Tencent signing",
+      })
+    }
+  })
 
-if (existsSync(ROOT_ENV_FILE)) {
-  const parsed = parseEnv(readFileSync(ROOT_ENV_FILE, "utf8"))
-  for (const [key, value] of Object.entries(parsed)) {
-    if (process.env[key] === undefined && value !== undefined) process.env[key] = value
+export type ServerEnv = z.output<typeof EnvSchema>
+
+/** Never include values in validation diagnostics: this source contains private keys. */
+export function parseServerEnv(source: Record<string, string | undefined>): ServerEnv {
+  const result = EnvSchema.safeParse(source)
+  if (!result.success) {
+    const fields = [...new Set(result.error.issues.map((issue) => issue.path.join(".")))]
+    throw new Error(`Invalid server environment: ${fields.join(", ")}`)
   }
+  return result.data
 }
 
-export const env = {
-  NODE_ENV: process.env.NODE_ENV ?? "development",
-  PORT: Number(process.env.PORT ?? 8787),
+/** Process values win over the root .env, including mock-only test overrides. */
+export function loadServerEnv(): ServerEnv {
+  const file = resolve(WORKSPACE_DIRECTORY, ".env")
+  const fileValues = existsSync(file) ? parseEnv(readFileSync(file, "utf8")) : {}
+  return parseServerEnv({ ...fileValues, ...process.env })
 }

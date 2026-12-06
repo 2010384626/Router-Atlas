@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test"
 import type {} from "../src/features/map/adapters/types"
+import { openServerTrip } from "./tripSetup"
 
 test.use({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" })
 
@@ -15,7 +16,7 @@ async function paste(page: Page, lines: string[]) {
 }
 
 test("收起面板后点击地图标记，展开对应卡片且保持地图中心", async ({ page }, info) => {
-  await page.goto(`/trip/m3-reveal-${info.testId}`)
+  await openServerTrip(page, `m3-reveal-${info.testId}`)
   await page.getByTestId("search-input").fill("宽窄")
   await expect(page.getByTestId("search-result").first()).toBeVisible()
   await page.getByTestId("search-input").press("Enter")
@@ -34,7 +35,7 @@ test("收起面板后点击地图标记，展开对应卡片且保持地图中�
 })
 
 test("空白地图点选取消日期聚焦，点击站点标记会关闭点选弹层", async ({ page }, info) => {
-  await page.goto(`/trip/m3-focus-pick-${info.testId}`)
+  await openServerTrip(page, `m3-focus-pick-${info.testId}`)
   for (const query of ["宽窄", "杜甫"]) {
     await page.getByTestId("search-input").fill(query)
     await expect(page.getByTestId("search-result").first()).toBeVisible()
@@ -56,12 +57,7 @@ test("空白地图点选取消日期聚焦，点击站点标记会关闭点选�
 
 test("批量超出剩余容量时保留全部选择，调整后可确认并一步撤销", async ({ page }, info) => {
   test.setTimeout(60_000)
-  await page.goto(`/trip/m3-capacity-${info.testId}`)
-  for (const size of [...Array<number>(9).fill(30), 29]) {
-    await paste(page, Array<string>(size).fill("宽窄巷子"))
-    await page.getByTestId("batch-confirm").click()
-    await expect(page.getByTestId("batch-import")).toHaveCount(0)
-  }
+  await openServerTrip(page, `m3-capacity-${info.testId}`, { poolCount: 299 })
   await expect(page.getByTestId("pool-section").getByTestId("stop-card")).toHaveCount(299)
   await paste(page, ["杜甫草堂", "锦里古街", "春熙路"])
   await page.getByTestId("batch-confirm").click()

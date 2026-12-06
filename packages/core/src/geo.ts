@@ -1,4 +1,4 @@
-import type { LatLng } from "./types"
+import type { LatLng, TravelMode } from "./types"
 
 export const EARTH_RADIUS_M = 6_371_008.8
 export const MAX_MERCATOR_LATITUDE = 85.0511287798066
@@ -14,6 +14,19 @@ export function haversine(a: LatLng, b: LatLng): number {
   const sinLng = Math.sin(((b.lng - a.lng) * RAD) / 2)
   const h = sinLat ** 2 + Math.cos(a.lat * RAD) * Math.cos(b.lat * RAD) * sinLng ** 2
   return 2 * EARTH_RADIUS_M * Math.asin(Math.sqrt(Math.max(0, Math.min(1, h))))
+}
+
+const ESTIMATE_PARAMETERS = {
+  driving: { detour: 1.4, kmPerHour: 30 },
+  walking: { detour: 1.25, kmPerHour: 4.8 },
+  bicycling: { detour: 1.3, kmPerHour: 13 },
+} satisfies Record<TravelMode, { detour: number; kmPerHour: number }>
+
+/** PLAN §7.3. Keep unrounded values until the service stores whole metres/seconds. */
+export function estimateLeg(mode: TravelMode, from: LatLng, to: LatLng) {
+  const { detour, kmPerHour } = ESTIMATE_PARAMETERS[mode]
+  const distanceM = haversine(from, to) * detour
+  return { distanceM, durationS: distanceM / (kmPerHour / 3.6) }
 }
 
 /** Normalized Web Mercator world, with y increasing southward. */

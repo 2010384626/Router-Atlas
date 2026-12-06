@@ -1,6 +1,6 @@
 import type { LatLng, Place } from "@route-atlas/core"
 
-/** Frontend boundary: M3 uses the core mock; M4 can substitute an HTTP implementation. */
+/** Frontend boundary. The editor uses HTTP; tests and the kit can inject the core mock. */
 export interface GeoClient {
   suggest(
     q: string,

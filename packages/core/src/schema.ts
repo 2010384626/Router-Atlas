@@ -213,6 +213,8 @@ export const TripDetailSchema = z.object({
   id: z.string(),
   title: z.string(),
   role: TripRoleSchema,
+  /** M4: server seed used only when this browser has no local document. */
+  initialState: z.string(),
   editUrl: z.string().optional(),
   viewUrl: z.string().optional(),
 })

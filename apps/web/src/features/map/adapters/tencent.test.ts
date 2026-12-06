@@ -1,0 +1,440 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { TencentMapAdapter, tencentClick, tencentLineColor } from "./tencent"
+import type {
+  TencentLatLng,
+  TencentLineGeometry,
+  TencentLineStyleOptions,
+  TencentListener,
+  TencentMapOptions,
+  TencentOverlayOptions,
+  TencentPolylineOptions,
+  TencentSdk,
+} from "./tencentSdk"
+import type { MarkerSpec, RouteSpec } from "./types"
+import { EMPTY_PADDING, projectPoint } from "./view"
+
+const motion = vi.hoisted(() => ({ reduced: false }))
+vi.mock("../markerDom", () => ({
+  prefersReducedMotion: () => motion.reduced,
+  createMarkerEl: (spec: MarkerSpec) => {
+    const el = document.createElement("div")
+    el.className = "ra-marker"
+    el.dataset.markerId = spec.id
+    return el
+  },
+  updateMarkerEl: (el: HTMLElement, spec: MarkerSpec) => {
+    el.dataset.markerId = spec.id
+  },
+}))
+
+class FakeElement extends EventTarget {
+  className = ""
+  dataset: Record<string, string> = {}
+  style: Record<string, string> = {}
+  children: FakeElement[] = []
+  parent: FakeElement | null = null
+  clientWidth = 1440
+  clientHeight = 900
+  async = false
+  src = ""
+  onerror: (() => void) | null = null
+  append(child: FakeElement) {
+    child.parent = this
+    this.children.push(child)
+  }
+  remove() {
+    if (this.parent) this.parent.children = this.parent.children.filter((child) => child !== this)
+    this.parent = null
+  }
+  getAnimations() {
+    return []
+  }
+  closest(selector: string): FakeElement | null {
+    return selector === `.${this.className}` ? this : (this.parent?.closest(selector) ?? null)
+  }
+}
+
+class FakeLatLng implements TencentLatLng {
+  constructor(
+    public lat: number,
+    public lng: number,
+  ) {}
+  getLat() {
+    return this.lat
+  }
+  getLng() {
+    return this.lng
+  }
+}
+
+class FakeMap {
+  static instances: FakeMap[] = []
+  center: TencentLatLng
+  zoom: number
+  offset = { x: 0, y: 0 }
+  styleId: string
+  destroyed = false
+  listeners = new Map<string, Set<TencentListener>>()
+  overlays = new Set<FakeOverlay>()
+  constructor(
+    public el: HTMLElement,
+    public options: TencentMapOptions,
+  ) {
+    this.center = options.center
+    this.zoom = options.zoom
+    this.styleId = options.mapStyleId
+    FakeMap.instances.push(this)
+  }
+  setCenter(center: TencentLatLng) {
+    this.center = center
+    for (const overlay of this.overlays) overlay.updateDOM()
+  }
+  setZoom(zoom: number) {
+    this.zoom = zoom
+  }
+  setOffset(offset: { x: number; y: number }) {
+    this.offset = offset
+  }
+  setMapStyleId(id: string) {
+    this.styleId = id
+  }
+  getCenter() {
+    return this.center
+  }
+  getZoom() {
+    return this.zoom
+  }
+  projectToContainer(point: TencentLatLng) {
+    const pixel = projectPoint(
+      { lat: point.getLat(), lng: point.getLng() },
+      { lat: this.center.getLat(), lng: this.center.getLng() },
+      this.zoom,
+      { width: this.el.clientWidth, height: this.el.clientHeight, padding: EMPTY_PADDING },
+    )
+    return { x: pixel.x + this.offset.x, y: pixel.y + this.offset.y }
+  }
+  on(event: string, listener: TencentListener) {
+    const set = this.listeners.get(event) ?? new Set<TencentListener>()
+    set.add(listener)
+    this.listeners.set(event, set)
+  }
+  off(event: string, listener: TencentListener) {
+    this.listeners.get(event)?.delete(listener)
+  }
+  emit(event: string, value?: unknown) {
+    for (const listener of this.listeners.get(event) ?? []) listener(value)
+  }
+  destroy() {
+    this.destroyed = true
+  }
+}
+
+class FakeOverlay {
+  map: FakeMap
+  dom: HTMLElement
+  destroyed = false
+  constructor(options: TencentOverlayOptions) {
+    this.map = options.map as FakeMap
+    this.onInit(options)
+    this.dom = this.createDOM()
+    this.map.el.append(this.dom)
+    this.map.overlays.add(this)
+    this.updateDOM()
+  }
+  onInit(_options: TencentOverlayOptions) {}
+  onDestroy() {}
+  createDOM(): HTMLElement {
+    return document.createElement("div")
+  }
+  updateDOM() {}
+  getMap() {
+    return this.map
+  }
+  destroy() {
+    this.onDestroy()
+    this.destroyed = true
+    this.map.overlays.delete(this)
+  }
+}
+
+class FakePolyline {
+  static instances: FakePolyline[] = []
+  styles: Record<string, object> = {}
+  geometries: TencentLineGeometry[] = []
+  destroyed = false
+  constructor(public options: TencentPolylineOptions) {
+    FakePolyline.instances.push(this)
+  }
+  setStyles(styles: Record<string, object>) {
+    this.styles = styles
+  }
+  setGeometries(geometries: TencentLineGeometry[]) {
+    this.geometries = geometries
+  }
+  destroy() {
+    this.destroyed = true
+  }
+}
+
+const sdk: TencentSdk = {
+  Map: FakeMap,
+  LatLng: FakeLatLng,
+  DOMOverlay: FakeOverlay,
+  MultiPolyline: FakePolyline,
+  PolylineStyle: class {
+    constructor(public options: TencentLineStyleOptions) {}
+  },
+}
+
+const init = { center: { lat: 30.66, lng: 104.06 }, zoom: 12, theme: "light" as const }
+const config = { key: "unit-test-key", lightStyle: "style1", darkStyle: "style2" }
+const tone = { fill: "#1D9BF0", on: "#0F1222", edge: "#0B6FB8" }
+const route: RouteSpec = {
+  id: "day-1",
+  tone,
+  paths: [
+    [
+      { lat: 30.66, lng: 104.06 },
+      { lat: 30.665, lng: 104.065 },
+      { lat: 30.67, lng: 104.06 },
+    ],
+  ],
+}
+let frames: Map<number, FrameRequestCallback>
+let clock = 0
+let frameId = 0
+let host: FakeElement
+let adapters: TencentMapAdapter[]
+
+function frameAt(time: number) {
+  clock = time
+  const callbacks = [...frames.values()]
+  frames.clear()
+  for (const callback of callbacks) callback(time)
+}
+
+async function mount() {
+  const adapter = new TencentMapAdapter(config, async () => sdk)
+  adapters.push(adapter)
+  const promise = adapter.mount(host as unknown as HTMLElement, init)
+  await Promise.resolve()
+  const map = FakeMap.instances.at(-1)
+  if (!map) throw new Error("Expected map creation")
+  map.emit("tilesloaded")
+  await promise
+  const line = FakePolyline.instances.at(-1)
+  if (!line) throw new Error("Expected polyline creation")
+  return { adapter, map, line }
+}
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  clock = 0
+  frameId = 0
+  frames = new Map()
+  adapters = []
+  host = new FakeElement()
+  FakeMap.instances = []
+  FakePolyline.instances = []
+  motion.reduced = false
+  const fakeWindow = Object.assign(new EventTarget(), {
+    setTimeout: globalThis.setTimeout,
+    clearTimeout: globalThis.clearTimeout,
+  })
+  vi.stubGlobal("window", fakeWindow)
+  vi.stubGlobal("Element", FakeElement)
+  vi.stubGlobal("document", { createElement: () => new FakeElement(), head: new FakeElement() })
+  vi.stubGlobal("performance", { now: () => clock })
+  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+    frames.set(++frameId, callback)
+    return frameId
+  })
+  vi.stubGlobal("cancelAnimationFrame", (id: number) => frames.delete(id))
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  )
+})
+
+afterEach(() => {
+  for (const adapter of adapters) adapter.destroy()
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
+
+describe("Tencent API boundary", () => {
+  it("extracts POI coordinates separately and normalizes all coordinates to six decimals", () => {
+    expect(
+      tencentClick({
+        latLng: new FakeLatLng(30.66666666, 104.11111119),
+        poi: { name: "宽窄巷子", latLng: new FakeLatLng(30.66333, 104.05216) },
+      }),
+    ).toEqual({
+      latLng: { lat: 30.666667, lng: 104.111111 },
+      poi: { name: "宽窄巷子", latLng: { lat: 30.66333, lng: 104.05216 } },
+    })
+    expect(tencentClick({ latLng: new FakeLatLng(Number.NaN, 104) })).toBeNull()
+    expect(tencentClick({ latLng: new FakeLatLng(30, 104), poi: null })).toEqual({
+      latLng: { lat: 30, lng: 104 },
+    })
+  })
+
+  it("uses 2D, disables SDK controls and applies theme styles without recreating the map", async () => {
+    const { adapter, map, line } = await mount()
+    expect(map.options).toMatchObject({ viewMode: "2D", showControl: false, mapStyleId: "style1" })
+    expect(line.options).toMatchObject({ disableInteractive: true, enableSimplify: false })
+    adapter.setTheme("dark")
+    expect(map.styleId).toBe("style2")
+    expect(FakeMap.instances).toHaveLength(1)
+  })
+
+  it("centers selections and fits bounds inside the area unobscured by the panel", async () => {
+    const { adapter, map } = await mount()
+    adapter.setPadding({ left: 412, right: 16, top: 80, bottom: 16 })
+    expect(map.offset).toEqual({ x: 198, y: 32 })
+    const center = { lat: 30.7, lng: 104.05 }
+    adapter.flyTo({ center, zoom: 15 }, { duration: 0 })
+    expect(adapter.getCenter()).toEqual(center)
+    expect(adapter.project(center)?.x).toBeCloseTo(918, 6)
+    expect(adapter.project(center)?.y).toBeCloseTo(482, 6)
+    const points = [center, { lat: 31, lng: 104.4 }]
+    adapter.flyTo({ bounds: points }, { duration: 0 })
+    for (const point of points) {
+      const pixel = adapter.project(point)
+      expect(pixel?.x).toBeGreaterThan(412)
+      expect(pixel?.x).toBeLessThan(1424)
+      expect(pixel?.y).toBeGreaterThan(80)
+      expect(pixel?.y).toBeLessThan(884)
+    }
+  })
+
+  it("stops an ongoing flight on native drag and ignores programmatic movement during it", async () => {
+    const { adapter, map } = await mount()
+    adapter.flyTo({ center: { lat: 31, lng: 105 }, zoom: 15 })
+    frameAt(200)
+    map.emit("dragstart")
+    const atDrag = adapter.getCenter()
+    adapter.flyTo({ center: { lat: 32, lng: 106 } })
+    frameAt(800)
+    expect(adapter.getCenter()).toEqual(atDrag)
+    expect(adapter.isInteracting()).toBe(true)
+    map.emit("dragend")
+    expect(adapter.isInteracting()).toBe(false)
+  })
+
+  it("preserves a preview DOM node when adding the place and updates marker click identity", async () => {
+    const { adapter, map } = await mount()
+    const preview: MarkerSpec = { id: "preview", kind: "preview", position: init.center }
+    adapter.setMarkers([preview])
+    const overlay = [...map.overlays][0]
+    if (!overlay) throw new Error("Expected overlay")
+    const click = vi.fn()
+    adapter.on("markerClick", click)
+    adapter.setMarkers([{ ...preview, id: "stop-1", kind: "stop", label: "1", tone }])
+    expect([...map.overlays][0]).toBe(overlay)
+    overlay.dom.dispatchEvent(new Event("click"))
+    expect(click).toHaveBeenCalledWith({ id: "stop-1" })
+    adapter.setMarkers([])
+    expect(overlay.destroyed).toBe(true)
+    overlay.dom.dispatchEvent(new Event("click"))
+    expect(click).toHaveBeenCalledTimes(1)
+  })
+
+  it("keeps route opacity, edge width, and paths when focused styling changes", async () => {
+    const { adapter, line } = await mount()
+    adapter.setRoutes([{ ...route, dimmed: true }])
+    expect(line.styles[route.id]).toMatchObject({
+      options: { color: "rgba(29,155,240,0.3)", borderWidth: 1, width: 4, lineCap: "round" },
+    })
+    expect(line.geometries[0]?.paths[0]?.[2]?.getLat()).toBe(30.67)
+    expect(tencentLineColor("rgb(29, 155, 240)", true)).toBe("rgba(29,155,240,0.3)")
+  })
+
+  it("draws the first appended arc gradually and does not restart it on a theme update", async () => {
+    const { adapter, line } = await mount()
+    adapter.setRoutes([route], { revealLastSegment: route.id })
+    expect(line.geometries).toHaveLength(0)
+    frameAt(120)
+    const partial = line.geometries[0]?.paths[0]?.at(-1)?.getLat()
+    expect(partial).toBeLessThan(30.67)
+    adapter.setRoutes([{ ...route, tone: { ...tone, edge: "#4DB8FF" } }])
+    expect(line.geometries[0]?.paths[0]?.at(-1)?.getLat()).toBe(partial)
+    frameAt(320)
+    expect(line.geometries[0]?.paths[0]?.at(-1)?.getLat()).toBe(30.67)
+  })
+
+  it("interpolates unequal route lengths, resolves cancellation and cleans all resources", async () => {
+    const { adapter, map, line } = await mount()
+    adapter.setRoutes([route])
+    const next = { ...route, paths: [...route.paths, [init.center, { lat: 30.69, lng: 104.07 }]] }
+    const animation = adapter.animateRoutesTo([next], { duration: 700 })
+    frameAt(300)
+    expect(line.geometries[0]?.paths).toHaveLength(2)
+    adapter.destroy()
+    await animation
+    expect(frames.size).toBe(0)
+    expect(line.destroyed).toBe(true)
+    expect(map.destroyed).toBe(true)
+    expect([...map.listeners.values()].every((listeners) => listeners.size === 0)).toBe(true)
+    expect(host.children).toHaveLength(0)
+  })
+
+  it("skips route and map movement animation for reduced motion", async () => {
+    const { adapter, line } = await mount()
+    motion.reduced = true
+    adapter.setRoutes([route], { revealLastSegment: route.id })
+    await adapter.animateRoutesTo([route], { duration: 700 })
+    adapter.flyTo({ center: { lat: 31, lng: 105 } })
+    expect(adapter.getCenter()).toEqual({ lat: 31, lng: 105 })
+    expect(line.geometries[0]?.paths[0]?.length).toBe(3)
+    expect(frames.size).toBe(0)
+  })
+
+  it("does not create a late SDK map after the route has unmounted", async () => {
+    let finish: ((value: TencentSdk) => void) | undefined
+    const adapter = new TencentMapAdapter(
+      config,
+      () => new Promise((resolve) => (finish = resolve)),
+    )
+    adapters.push(adapter)
+    const pending = adapter.mount(host as unknown as HTMLElement, init)
+    adapter.destroy()
+    finish?.(sdk)
+    await pending
+    expect(FakeMap.instances).toHaveLength(0)
+    expect(host.children).toHaveLength(0)
+  })
+
+  it("reports tile failure instead of waiting forever", async () => {
+    const adapter = new TencentMapAdapter(config, async () => sdk)
+    adapters.push(adapter)
+    const pending = adapter.mount(host as unknown as HTMLElement, init)
+    const failure = expect(pending).rejects.toThrow("Map tiles failed to load")
+    await vi.advanceTimersByTimeAsync(15_000)
+    await failure
+  })
+})
+
+describe("SDK loading", () => {
+  it("shares concurrent loads and retries after failure without leaking a key in errors", async () => {
+    vi.resetModules()
+    const { loadTencentSdk } = await import("./tencentSdk")
+    const first = loadTencentSdk("private-test-browser-key")
+    const failure = expect(first).rejects.toThrow("Map SDK failed to load")
+    expect(loadTencentSdk("private-test-browser-key")).toBe(first)
+    const head = document.head as unknown as FakeElement
+    expect(head.children).toHaveLength(1)
+    head.children[0]?.onerror?.()
+    await failure
+    expect(head.children).toHaveLength(0)
+    const retry = loadTencentSdk("private-test-browser-key")
+    expect(head.children).toHaveLength(1)
+    window.TMap = sdk
+    window.__raTencentLoaded?.()
+    expect(await retry).toBe(sdk)
+    expect(window.__raTencentLoaded).toBeUndefined()
+  })
+})

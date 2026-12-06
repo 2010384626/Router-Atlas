@@ -1,10 +1,11 @@
 import { expect, type Page, test } from "@playwright/test"
 import type {} from "../src/features/map/adapters/types"
+import { openServerTrip } from "./tripSetup"
 
 test.use({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" })
 
 async function openTrip(page: Page, suffix: string) {
-  await page.goto(`/trip/m3-${suffix}`)
+  await openServerTrip(page, `m3-${suffix}`)
   await expect(page.getByTestId("mock-map")).toBeVisible()
   await expect.poll(() => page.evaluate(() => !!window.__raMap)).toBe(true)
 }

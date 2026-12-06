@@ -1,3 +1,9 @@
+.ra-tencent-map {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background-color: var(--bg);
+}
 .ra-mock-map {
   position: absolute;
   inset: 0;

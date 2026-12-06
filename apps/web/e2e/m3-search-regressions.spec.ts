@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test"
 import type {} from "../src/features/map/adapters/types"
+import { openServerTrip } from "./tripSetup"
 
 const previewCount = (page: Page) =>
   page.evaluate(() => window.__raMap?.markers.filter((marker) => marker.kind === "preview").length)
@@ -16,7 +17,7 @@ for (const mobile of [false, true]) {
     })
 
     test("输入框失焦清除预览，返回同一结果时恢复预览并可回车添加", async ({ page }, info) => {
-      await page.goto(`/trip/m3-search-focus-${info.testId}`)
+      await openServerTrip(page, `m3-search-focus-${info.testId}`)
       await expect(page.getByTestId("mock-map")).toBeVisible()
       if (mobile) await page.getByTestId("search-mobile-open").click()
       const input = page.getByTestId("search-input")
@@ -43,7 +44,7 @@ for (const mobile of [false, true]) {
     })
 
     test("键盘选择添加目标后仍能悬停预览结果", async ({ page }, info) => {
-      await page.goto(`/trip/m3-search-target-${info.testId}`)
+      await openServerTrip(page, `m3-search-target-${info.testId}`)
       await expect(page.getByTestId("mock-map")).toBeVisible()
       if (mobile) await page.getByTestId("search-mobile-open").click()
       const input = page.getByTestId("search-input")
@@ -59,7 +60,7 @@ for (const mobile of [false, true]) {
     })
 
     test("悬停结果后使用方向键，预览跟随键盘高亮", async ({ page }, info) => {
-      await page.goto(`/trip/m3-hover-keys-${info.testId}`)
+      await openServerTrip(page, `m3-hover-keys-${info.testId}`)
       await expect(page.getByTestId("mock-map")).toBeVisible()
       if (mobile) await page.getByTestId("search-mobile-open").click()
       const input = page.getByTestId("search-input")

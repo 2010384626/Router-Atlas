@@ -194,10 +194,18 @@ describe("response schemas", () => {
     }
     expect(TripListItemSchema.parse(item)).toEqual(item)
     expect(TripListItemSchema.safeParse({ ...item, role: "admin" }).success).toBe(false)
-    expect(TripDetailSchema.safeParse({ id: "t1", title: "x", role: "viewer" }).success).toBe(true)
     expect(
-      TripDetailSchema.safeParse({ id: "t1", title: "x", role: "owner", editUrl: "/join/a" })
+      TripDetailSchema.safeParse({ id: "t1", title: "x", role: "viewer", initialState: "AAA=" })
         .success,
+    ).toBe(true)
+    expect(
+      TripDetailSchema.safeParse({
+        id: "t1",
+        title: "x",
+        role: "owner",
+        editUrl: "/join/a",
+        initialState: "AAA=",
+      }).success,
     ).toBe(true)
   })
 

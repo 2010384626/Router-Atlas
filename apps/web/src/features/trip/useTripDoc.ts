@@ -16,6 +16,7 @@ export type TripDocState = { status: "loading"; doc: null } | { status: "ready";
 export interface UseTripDocOptions {
   /** 本机还没有这个行程时，用它的返回值初始化文档（initTripDoc）。默认是 M2 的本地演示行程 */
   init?: () => TripInit
+  initialState?: string
 }
 
 /**
@@ -43,10 +44,17 @@ export function localTripInit(): TripInit {
  */
 export function useTripDoc(
   tripId: string,
-  { init = localTripInit }: UseTripDocOptions = {},
+  { init = localTripInit, initialState }: UseTripDocOptions = {},
 ): TripDocState {
   const [loaded, setLoaded] = useState<{ tripId: string; doc: Y.Doc } | null>(null)
-  const initialContent = useEffectEvent(() => init())
+  const seed = useEffectEvent((doc: Y.Doc) => {
+    if (initialState) {
+      Y.applyUpdate(
+        doc,
+        Uint8Array.from(atob(initialState), (char) => char.charCodeAt(0)),
+      )
+    } else initTripDoc(doc, init())
+  })
 
   useEffect(() => {
     useTripUi.getState().reset()
@@ -58,7 +66,7 @@ export function useTripDoc(
     const settle = () => {
       if (disposed || settled) return
       settled = true
-      if (isTripDocEmpty(doc)) initTripDoc(doc, initialContent())
+      if (isTripDocEmpty(doc)) seed(doc)
       setLoaded({ tripId, doc })
     }
     persistence.once("synced", settle)

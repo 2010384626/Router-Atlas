@@ -1,11 +1,20 @@
-import { type Place, POOL, type TripSnapshot } from "@route-atlas/core"
-import { createMockGeoClient } from "@route-atlas/core/mockGeo"
+import {
+  type Me,
+  type Place,
+  POOL,
+  type TripDetail,
+  type TripSnapshot,
+  updateMeta,
+} from "@route-atlas/core"
+import { useMutation } from "@tanstack/react-query"
 import { useCallback, useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { useParams } from "react-router"
+import { useParams, useSearchParams } from "react-router"
 import type * as Y from "yjs"
 import type { AvatarGroupUser } from "@/components/ui/avatar"
+import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
+import { notify } from "@/components/ui/toaster"
 import { MobileMoreMenu, TopRightCluster } from "@/features/collab/TopRightCluster"
 import { DayBadge, ItineraryList, MIN_STOPS_TO_OPTIMIZE } from "@/features/itinerary"
 import type { MapAdapter, MapEvents } from "@/features/map/adapters/types"
@@ -15,44 +24,100 @@ import { useMapControls } from "@/features/map/useMapControls"
 import { OptimizeButton } from "@/features/optimize/OptimizeButton"
 import { BatchImportDialog } from "@/features/search/BatchImportDialog"
 import type { GeoClient, SearchBinding } from "@/features/search/GeoClient"
+import { httpGeoClient } from "@/features/search/httpGeoClient"
 import { MapPickLayer } from "@/features/search/MapPickLayer"
 import { SearchBar } from "@/features/search/SearchBar"
 import { useMapPick } from "@/features/search/useMapPick"
+import { renameTrip, useTripDetail } from "@/features/trips/queries"
+import { ApiError, errorCode } from "@/lib/api"
+import { queryClient, useMe } from "@/lib/query"
 import { resolveDayId, useActiveDayId } from "./activeDay"
 import { DevSampleButton } from "./DevSampleButton"
 import { EditorShell } from "./EditorShell"
 import { MobileTopBar } from "./MobileTopBar"
 import { PanelFooter } from "./PanelFooter"
 import { PanelHeader } from "./PanelHeader"
+import { ReadOnlyBanner } from "./ReadOnlyBanner"
 import { TripLoading } from "./TripLoading"
+import { TripNotFound } from "./TripNotFound"
 import { type TripUiState, useTripUi } from "./uiStore"
 import { findStop, useTripActions } from "./useTripActions"
 import { useTripDoc } from "./useTripDoc"
 import { useTripSnapshot } from "./useTripSnapshot"
 import { useUndoRedo } from "./useUndoRedo"
 
-/** M5 接协作；M4 把 GeoClient 换成 HTTP 实现。M3 不读取地图密钥。 */
+/** M4 uses the HTTP geo boundary; M5 connects collaboration and presence. */
 const NO_PEERS: AvatarGroupUser[] = []
-const geoClient: GeoClient = createMockGeoClient()
+const geoClient: GeoClient = httpGeoClient
 
 /**
  * 行程编辑器页面（/trip/:tripId，PLAN.md §10.1）。
- * M2：行程只存在本机（y-indexeddb），任何 id 第一次打开时都用演示城市初始化（开发用的 id 是 local-demo）；
- * 本地数据回放完之前显示加载骨架。M3 使用 mock 地图和地理服务；M4 起先向服务端确认行程存在。
+ * M4 validates membership before loading the local document. A server seed initializes
+ * a new browser; existing IndexedDB edits remain local until M5 adds synchronization.
  */
 export function TripPage() {
   const { tripId = "" } = useParams()
-  const trip = useTripDoc(tripId)
-  if (trip.status === "loading") return <TripLoading />
-  return <TripEditor key={tripId} doc={trip.doc} />
+  const detail = useTripDetail(tripId)
+  const me = useMe()
+  const { t } = useTranslation()
+  const error = detail.error ?? me.error
+  if (error instanceof ApiError && error.code === "NOT_FOUND") return <TripNotFound />
+  if (error)
+    return (
+      <main
+        className="wash flex min-h-dvh flex-col items-center justify-center gap-4 bg-bg px-4 text-center"
+        role="alert"
+      >
+        <p>{t(`errors.${errorCode(error)}`)}</p>
+        <Button
+          onClick={() => {
+            void detail.refetch()
+            void me.refetch()
+          }}
+        >
+          {t("common.retry")}
+        </Button>
+      </main>
+    )
+  if (!detail.data || !me.data) return <TripLoading />
+  return <LocalTrip key={tripId} detail={detail.data} me={me.data} />
 }
 
-function TripEditor({ doc }: { doc: Y.Doc }) {
+function LocalTrip({ detail, me }: { detail: TripDetail; me: Me }) {
+  const trip = useTripDoc(detail.id, { initialState: detail.initialState })
+  if (trip.status === "loading") return <TripLoading />
+  return <TripEditor doc={trip.doc} detail={detail} me={me} />
+}
+
+function TripEditor({ doc, detail, me }: { doc: Y.Doc; detail: TripDetail; me: Me }) {
   const snapshot = useTripSnapshot(doc)
-  const actions = useTripActions(doc)
-  const history = useUndoRedo(doc)
+  const readOnly = detail.role === "viewer"
+  const actions = useTripActions(doc, { userId: me.id })
+  const history = useUndoRedo(doc, { shortcuts: !readOnly })
   usePruneTripUi(snapshot)
   const { t } = useTranslation()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const titleMutation = useMutation({
+    mutationFn: (title: string) => renameTrip(detail.id, title),
+    onSuccess: (_, title) => updateMeta(doc, { title }),
+    onError: (error) => notify.message(t(`errors.${errorCode(error)}`)),
+  })
+  useEffect(() => {
+    updateMeta(doc, { title: detail.title })
+  }, [doc, detail.title])
+  useEffect(() => {
+    queryClient.setQueryData(["local-trip", detail.id], snapshot)
+  }, [snapshot, detail.id])
+  useEffect(() => {
+    if (!searchParams.has("new") || readOnly) return
+    const frame = requestAnimationFrame(() => {
+      const input = document.querySelector<HTMLInputElement>('[data-testid="search-input"]')
+      if (input) input.focus()
+      else document.querySelector<HTMLButtonElement>('[data-testid="search-mobile-open"]')?.click()
+      setSearchParams({}, { replace: true })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [readOnly, searchParams, setSearchParams])
   const activeDayId = useActiveDayId(snapshot) ?? POOL
   const [targetChoice, setTargetChoice] = useState<{ id: string; active: string } | null>(null)
   const targetId =
@@ -77,9 +142,9 @@ function TripEditor({ doc }: { doc: Y.Doc }) {
     (event: MapEvents["click"]) => {
       setPreview(null)
       closePick()
-      pick(event)
+      if (!readOnly) pick(event)
     },
-    [closePick, pick],
+    [closePick, pick, readOnly],
   )
   const onTargetChange = (id: string) => {
     if (id !== POOL) useTripUi.getState().setActiveDay(id)
@@ -147,42 +212,52 @@ function TripEditor({ doc }: { doc: Y.Doc }) {
         panelHeader={
           <PanelHeader
             title={snapshot.meta.title}
-            // M2 只在本机：没有连接状态可言，始终是"已同步"（M5 接 Hocuspocus 后换成真实状态）
+            // M5 replaces this local-save indicator with actual connection status.
             syncState="synced"
-            canEditTitle
-            onTitleChange={actions.renameTrip}
+            canEditTitle={detail.role === "owner" && !titleMutation.isPending}
+            onTitleChange={(title) => titleMutation.mutate(title)}
             showCollapse
           />
         }
         panelBody={
           <>
-            <ItineraryList snapshot={snapshot} actions={actions} />
-            {import.meta.env.DEV && <DevSampleButton snapshot={snapshot} actions={actions} />}
+            <ItineraryList snapshot={snapshot} actions={actions} readOnly={readOnly} />
+            {import.meta.env.DEV && !readOnly && (
+              <DevSampleButton snapshot={snapshot} actions={actions} />
+            )}
           </>
         }
         panelFooter={
-          <PanelFooter
-            canUndo={history.canUndo}
-            canRedo={history.canRedo}
-            onAddDay={() => actions.addDay()}
-            onUndo={history.undo}
-            onRedo={history.redo}
-          />
+          readOnly ? (
+            <ReadOnlyBanner />
+          ) : (
+            <PanelFooter
+              canUndo={history.canUndo}
+              canRedo={history.canRedo}
+              onAddDay={() => actions.addDay()}
+              onUndo={history.undo}
+              onRedo={history.redo}
+            />
+          )
         }
         search={
-          <SearchBar
-            variant="desktop"
-            className="w-full"
-            binding={binding}
-            hint={snapshot.stopCount === 0}
-          />
+          !readOnly && (
+            <SearchBar
+              variant="desktop"
+              className="w-full"
+              binding={binding}
+              hint={snapshot.stopCount === 0}
+            />
+          )
         }
         topRight={<TopRightCluster peers={NO_PEERS} />}
         mapControls={<MapControls variant="desktop" {...controls} />}
         mobileTopBar={
           <MobileTopBar
             search={
-              <SearchBar variant="mobile" binding={binding} hint={snapshot.stopCount === 0} />
+              !readOnly && (
+                <SearchBar variant="mobile" binding={binding} hint={snapshot.stopCount === 0} />
+              )
             }
             more={<MobileMoreMenu />}
           />

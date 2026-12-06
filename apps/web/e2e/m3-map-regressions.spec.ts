@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test"
 import type {} from "../src/features/map/adapters/types"
+import { openServerTrip } from "./tripSetup"
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
@@ -29,7 +30,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
 
     test("the first route segment grows when the second place is added", async ({ page }, info) => {
       await page.clock.install()
-      await page.goto(`/trip/m3-first-segment-${info.testId}`)
+      await openServerTrip(page, `m3-first-segment-${info.testId}`)
       await expect(page.getByTestId("mock-map")).toBeVisible()
       await add(page, "宽窄")
       await search(page, "杜甫")
@@ -58,7 +59,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
       page,
     }, info) => {
       await page.clock.install()
-      await page.goto(`/trip/m3-route-growth-${info.testId}`)
+      await openServerTrip(page, `m3-route-growth-${info.testId}`)
       await expect(page.getByTestId("mock-map")).toBeVisible()
       await add(page, "宽窄")
       await add(page, "杜甫")
