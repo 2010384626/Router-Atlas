@@ -1,3 +1,4 @@
+import { LIMITS } from "@route-atlas/core"
 import { ArrowLeft, PanelLeftClose } from "lucide-react"
 import { type KeyboardEvent, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
@@ -8,9 +9,6 @@ import { cn } from "@/lib/utils"
 import { ScrollFade } from "./PanelScrollArea"
 import { usePanelContext } from "./panelContext"
 import { type SyncState, SyncStatus } from "./SyncStatus"
-
-/** 行程标题的上限（PLAN.md §5.4）。M2 起改用 @route-atlas/core 的 schema 常量。 */
-const TITLE_MAX = 60
 
 export interface PanelHeaderProps {
   title: string
@@ -163,7 +161,7 @@ function TitleInput({
       data-testid="panel-title-input"
       aria-label={t("a11y.tripTitle")}
       value={value}
-      maxLength={TITLE_MAX}
+      maxLength={LIMITS.titleMax}
       enterKeyHint="done"
       onChange={(event) => setValue(event.target.value)}
       onKeyDown={handleKeyDown}

@@ -1,6 +1,6 @@
-import { TripEditorStatic } from "@/features/trip/TripEditorStatic"
+import { TripPage } from "@/features/trip/TripPage"
 
-/** M1：静态编辑器（假数据，地图为占位）。M2 起接入真实文档。 */
+/** 行程编辑器。M2：本机文档（y-indexeddb）驱动的行程面板，地图仍是占位（M3 接入）。 */
 export function TripRoute() {
-  return <TripEditorStatic />
+  return <TripPage />
 }

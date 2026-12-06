@@ -1,24 +1,29 @@
+import { POOL, type Stop } from "@route-atlas/core"
+import { memo } from "react"
 import { useTranslation } from "react-i18next"
 import { cn } from "@/lib/utils"
 import { Collapse } from "./Collapse"
 import { DayBadge } from "./DayBadge"
+import { DragGhost } from "./DragGhost"
 import { CollapseChevron, EmptyDropZone, SECTION_HEADER_CLASS } from "./SectionParts"
-import { StopCard } from "./StopCard"
-import { type MoveTarget, type PeerInfo, POOL_ID, type StopView } from "./types"
+import { DraggableStopCard, StopCard } from "./StopCard"
+import type { ItineraryHandlers, MoveTarget, PeerMaps } from "./types"
 
 export interface PoolSectionProps {
-  stops: StopView[]
+  stops: Stop[]
   collapsed?: boolean
   readOnly?: boolean
-  /** 空的待安排被拖拽经过。M1 只在 /dev/kit 展示 */
-  dropTarget?: boolean
+  /** 卡片可以拖动（必须在 ItineraryList 的 DndContext 里） */
+  draggable?: boolean
   selectedStopId?: string | null
   expandedStopId?: string | null
-  peerSelections?: Record<string, PeerInfo>
-  peerDragging?: Record<string, PeerInfo>
+  peers?: PeerMaps
   moveTargets?: MoveTarget[]
-  onToggleCollapse?: () => void
-  onStopActivate?: (stopId: string) => void
+  handlers?: ItineraryHandlers
+  /** 拖拽经过：header = 折叠的待安排的标题行；empty = 空的待安排的虚线框（底色都变为 --brand-tint） */
+  dropTarget?: "header" | "empty" | null
+  /** 刚放进折叠的待安排的地方：放下动画期间留一个看不见的节点 */
+  ghost?: Stop | null
   className?: string
 }
 
@@ -27,33 +32,43 @@ export interface PoolSectionProps {
  * 没有合计、出行方式和智能排序；卡片之间没有路段连接。位于所有天之后。
  * 没有"聚焦"，整行就是折叠开关。
  */
-export function PoolSection({
+export const PoolSection = memo(function PoolSection({
   stops,
   collapsed = false,
   readOnly = false,
-  dropTarget = false,
+  draggable = false,
   selectedStopId = null,
   expandedStopId = null,
-  peerSelections,
-  peerDragging,
+  peers,
   moveTargets,
-  onToggleCollapse,
-  onStopActivate,
+  handlers,
+  dropTarget = null,
+  ghost = null,
   className,
 }: PoolSectionProps) {
   const { t } = useTranslation()
+  const Card = draggable ? DraggableStopCard : StopCard
   return (
     <section
       data-testid="pool-section"
+      data-day-id={POOL}
+      data-dnd-group={POOL}
       data-collapsed={collapsed || undefined}
       className={className}
     >
       <button
         type="button"
         data-testid="pool-section-header"
+        data-dnd-header={POOL}
+        data-flip={`header:${POOL}`}
+        data-drop-target={dropTarget === "header" || undefined}
         aria-expanded={!collapsed}
-        onClick={onToggleCollapse}
-        className={cn(SECTION_HEADER_CLASS, "w-full text-left hover:bg-surface-2")}
+        onClick={() => handlers?.toggleCollapse?.(POOL)}
+        className={cn(
+          SECTION_HEADER_CLASS,
+          "w-full text-left",
+          dropTarget === "header" ? "bg-brand-tint" : "hover:bg-surface-2",
+        )}
       >
         <DayBadge pool />
         <span className="min-w-0 flex-1" />
@@ -71,12 +86,15 @@ export function PoolSection({
         </span>
       </button>
 
+      {collapsed && ghost && <DragGhost stop={ghost} />}
+
       <Collapse open={!collapsed}>
         {stops.length === 0
           ? !readOnly && (
               <EmptyDropZone
                 tone="pool"
-                dropTarget={dropTarget}
+                groupId={POOL}
+                dropTarget={dropTarget === "empty"}
                 testId="pool-empty"
                 className="mt-1"
               >
@@ -84,21 +102,21 @@ export function PoolSection({
               </EmptyDropZone>
             )
           : stops.map((stop) => (
-              <StopCard
+              <Card
                 key={stop.id}
                 stop={stop}
                 pool
+                groupId={POOL}
                 selected={stop.id === selectedStopId}
                 expanded={stop.id === expandedStopId}
-                peer={peerSelections?.[stop.id]}
-                draggingBy={peerDragging?.[stop.id]}
+                peer={peers?.selections?.[stop.id]}
+                draggingBy={peers?.dragging?.[stop.id]}
                 readOnly={readOnly}
                 moveTargets={moveTargets}
-                currentTargetId={POOL_ID}
-                onActivate={() => onStopActivate?.(stop.id)}
+                handlers={handlers}
               />
             ))}
       </Collapse>
     </section>
   )
-}
+})

@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils"
 
 /**
  * /dev/kit 分区：编辑器布局。三种布局的外壳（固定尺寸的预览框，contained 模式 + forceLayout），
- * 其他工程师的组件位置放中性的占位块（真正的组装在 TripEditorStatic）；
+ * 其他工程师的组件位置放中性的占位块（真正的组装在 features/trip/TripPage.tsx）；
  * 再单独列出面板顶栏、底栏和手机顶栏的各个状态。
  */
 export function LayoutSection() {

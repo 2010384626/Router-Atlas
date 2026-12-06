@@ -89,6 +89,15 @@ export const zhCN = {
       title: "找不到这个行程",
       body: "链接可能已失效，或你还没有被邀请",
     },
+    /** 超出数量上限（PLAN.md §5.4）。一天放不下用 itinerary.limitPerDay */
+    limit: {
+      days: "一个行程最多 {{max}} 天",
+      stops: "一个行程最多放 {{max}} 个地方",
+    },
+    /** 只在开发环境出现的入口 */
+    dev: {
+      addSamples: "加入示例站点",
+    },
   },
 
   itinerary: {
@@ -124,12 +133,21 @@ export const zhCN = {
     deleted: "已删除「{{name}}」",
     deleteDayConfirm_one: "删除 {{day}}？这一天的 {{count}} 个地方会移到待安排。",
     deleteDayConfirm_other: "删除 {{day}}？这一天的 {{count}} 个地方会移到待安排。",
+    /** 删除一天的确认框：这一天还没有地方时 */
+    deleteDayConfirmEmpty: "删除 {{day}}？",
     limitPerDay: "一天最多放 {{max}} 个地方",
     addressCopied: "地址已复制",
     /** 展开态地址按钮的 aria-label（点击复制） */
     copyAddress: "复制地址：{{address}}",
     /** 备注输入框的 aria-label */
     noteLabel: "备注",
+    /** 天标题里重命名输入框的 aria-label（占位符是 "Day N"） */
+    dayTitleLabel: "这一天的名称",
+    /** 地方卡片里重命名输入框的 aria-label */
+    placeNameLabel: "地方名称",
+    /** 天标题里日期输入框的 aria-label */
+    dateLabel: "日期",
+    clearDate: "清除日期",
   },
 
   optimize: {
@@ -238,7 +256,8 @@ export const zhCN = {
     goTo: "导航到 {{name}}",
     chooseNavApp: "选择导航用的地图",
     moved: "已移到 {{day}} 的第 {{index}} 位",
-    dragHandle: "拖动以调整顺序",
+    /** 拖拽手柄的 aria-label */
+    dragHandle: "拖动以调整「{{name}}」的顺序",
     moreActions: "更多操作",
     clearSearch: "清除搜索",
     searchPlaces: "搜索地点",
@@ -255,6 +274,15 @@ export const zhCN = {
     othersCount_other: "还有 {{count}} 人",
     travelMode: "出行方式",
     draggedBy: "{{name}} 正在移动它",
+    /** 拖拽手柄的 aria-roledescription（读屏软件代替"按钮"读出的角色名） */
+    dragRole: "可拖动",
+    /** 拖拽手柄的操作说明（aria-describedby） */
+    dragInstructions: "按空格键拿起，用上下方向键移动，再按空格键放下，按 Esc 取消。",
+    /** 拖拽过程的播报（aria-live）。放下时用 moved */
+    dragStart: "已拿起「{{name}}」，在 {{day}} 的第 {{index}} 位",
+    dragOver: "{{day}} 的第 {{index}} 位",
+    dragOutside: "不在列表里，松开会取消移动",
+    dragCancel: "已取消移动，「{{name}}」回到原位",
   },
 
   /** /dev/kit 组件陈列页（仅开发环境） */
@@ -380,13 +408,16 @@ export const zhCN = {
       lifted: "拖拽中：拿起、原位占位、插入线",
       readOnly: "只读",
       dayColors: "8 个每日颜色",
-      legs: "路段连接：真实值、估算值、加载中",
+      legs: "路段连接：真实值、估算值、加载中、还没有数据",
+      numberRoll: "序号滚动：放下后序号上下滚动到新值",
+      rollNumbers: "换一组序号",
       daySection: "天分区",
       dayDefault: "默认：不到 3 个地方，排序禁用",
       dayFocused: "聚焦",
       dayCollapsed: "折叠",
       dayEmpty: "空的一天",
       dayDropTarget: "空的一天：拖拽经过",
+      dayHeaderDropTarget: "折叠的一天：拖拽经过，停留 500ms 自动展开",
       pool: "待安排",
       poolItems: "有地方",
       poolEmpty: "空",
@@ -395,7 +426,10 @@ export const zhCN = {
       optimizeDisabled: "禁用",
       optimizeRunning: "排序中",
       optimizeIconOnly: "仅图标",
-      fullList: "完整列表：380px 面板",
+      fullList: "完整列表：380px 面板，数据存在本页",
+      fullListHint:
+        "拖动手柄调整顺序、跨天移动；也可以 Tab 到手柄，空格拿起、方向键移动、空格放下。",
+      resetList: "恢复示例数据",
     },
     /** 搜索与地图控件分区（SearchSection）的演示标签 */
     searchKit: {

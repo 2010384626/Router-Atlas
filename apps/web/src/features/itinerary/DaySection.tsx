@@ -1,7 +1,24 @@
-import { formatDate, formatLegSummary } from "@route-atlas/core"
+import {
+  type Day,
+  formatDate,
+  LIMITS,
+  type Stop,
+  TRAVEL_MODES,
+  type TravelMode,
+} from "@route-atlas/core"
 import { CalendarDays, Ellipsis, PencilLine, Trash2, WandSparkles } from "lucide-react"
-import { Fragment, useState } from "react"
+import { Fragment, memo, type ReactNode, type RefObject, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
+import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -16,127 +33,161 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { IconButton } from "@/components/ui/icon-button"
 import { SegmentedControl } from "@/components/ui/segmented-control"
-import { Skeleton } from "@/components/ui/skeleton"
 import { OptimizeButton } from "@/features/optimize/OptimizeButton"
 import { useLang } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { Collapse } from "./Collapse"
 import { DayBadge } from "./DayBadge"
+import { DragGhost } from "./DragGhost"
+import { InlineDateInput, InlineTextInput } from "./InlineEdit"
 import { LegConnector } from "./LegConnector"
 import { CollapseChevron, EmptyDropZone, SECTION_HEADER_CLASS } from "./SectionParts"
-import { StopCard } from "./StopCard"
+import { DraggableStopCard, StopCard } from "./StopCard"
 import {
-  type DayView,
+  type ItineraryHandlers,
+  MIN_STOPS_TO_OPTIMIZE,
   MODE_ICONS,
   type MoveTarget,
-  type PeerInfo,
-  TRAVEL_MODES,
-  type TravelMode,
+  type PeerMaps,
 } from "./types"
 
-/** 智能排序至少需要的地方数（DESIGN.md §4.3） */
-export const MIN_STOPS_TO_OPTIMIZE = 3
-
 export interface DaySectionProps {
-  day: DayView
+  day: Day
   /** Day N 的 N（从 1 开始，按天的顺序） */
   n: number
-  /** 聚焦态：标题行 --day-N-tint 底，合计文字 --day-N-text */
+  /** 聚焦态：标题行 --day-N-tint 底 */
   focused?: boolean
   collapsed?: boolean
+  /** 只读角色：没有手柄、菜单、出行方式、智能排序，空的一天也不显示添加提示 */
   readOnly?: boolean
-  /** 空的一天被拖拽经过（虚线框底色变为该天的 tint）。M1 只在 /dev/kit 展示 */
-  dropTarget?: boolean
-  /** 这一天正在智能排序 */
-  optimizing?: boolean
-  /** 路段数据加载中：路段和合计显示骨架 */
-  legsLoading?: boolean
+  /** 卡片可以拖动（必须在 ItineraryList 的 DndContext 里） */
+  draggable?: boolean
   selectedStopId?: string | null
   expandedStopId?: string | null
-  /** 站点 id → 选中它的协作者 */
-  peerSelections?: Record<string, PeerInfo>
-  /** 站点 id → 正在拖它的协作者 */
-  peerDragging?: Record<string, PeerInfo>
+  peers?: PeerMaps
   moveTargets?: MoveTarget[]
-  onToggleFocus?: () => void
-  onToggleCollapse?: () => void
-  /** 出行方式变化（分段控件或菜单）。M1 由组件内部保存，同时通知外部 */
-  onModeChange?: (mode: TravelMode) => void
-  onLockChange?: (which: "start" | "end", value: boolean) => void
-  onOptimize?: () => void
-  onStopActivate?: (stopId: string) => void
-  onRename?: () => void
-  onSetDate?: () => void
-  onDelete?: () => void
+  handlers?: ItineraryHandlers
+  /**
+   * 拖拽经过：header = 折叠的一天的标题行（底色变为该天的 tint，放下即加到末尾）；
+   * empty = 空的一天的虚线框（底色变为该天的 tint）
+   */
+  dropTarget?: "header" | "empty" | null
+  /** 正从这一天被拖出去的地方：它两侧的点线不探进虚线占位框 */
+  draggingStopId?: string | null
+  /** 刚放进这一天（已折叠）的地方：浮层飞进标题行期间留一个看不见的节点给放下动画定位 */
+  ghost?: Stop | null
   className?: string
 }
 
 /**
- * 天分区（DESIGN.md §4.3）：48px 标题行（Day 徽标、名字与日期、合计、更多菜单、折叠箭头）；
+ * 天分区（DESIGN.md §4.3）：48px 标题行（Day 徽标、名字与日期、更多菜单、折叠箭头）；
  * 下面是站点卡片与路段连接；有站点时末尾一行是出行方式分段控件 + 智能排序按钮。
  * 根元素带 data-day，内部所有 bg-day / text-day-text 等都取这一天的颜色。
+ * 合计与路段文字要等 M6 有了路段数据才显示（现在路段连接只画点线）。
  */
-export function DaySection({
+export const DaySection = memo(function DaySection({
   day,
   n,
   focused = false,
   collapsed = false,
   readOnly = false,
-  dropTarget = false,
-  optimizing = false,
-  legsLoading = false,
+  draggable = false,
   selectedStopId = null,
   expandedStopId = null,
-  peerSelections,
-  peerDragging,
+  peers,
   moveTargets,
-  onToggleFocus,
-  onToggleCollapse,
-  onModeChange,
-  onLockChange,
-  onOptimize,
-  onStopActivate,
-  onRename,
-  onSetDate,
-  onDelete,
+  handlers,
+  dropTarget = null,
+  draggingStopId = null,
+  ghost = null,
   className,
 }: DaySectionProps) {
   const { t } = useTranslation()
   const lang = useLang()
-  const [mode, setMode] = useState<TravelMode>(day.mode)
-  const [lockStart, setLockStart] = useState(Boolean(day.lockStart))
-  const [lockEnd, setLockEnd] = useState(Boolean(day.lockEnd))
+  const [editing, setEditing] = useState<"title" | "date" | null>(null)
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  const moreRef = useRef<HTMLButtonElement>(null)
 
-  const dayLabel = t("common.dayN", { n })
+  const dayN = t("common.dayN", { n })
+  const label = day.title || dayN
   const stopCount = day.stops.length
   const canOptimize = stopCount >= MIN_STOPS_TO_OPTIMIZE
   const date = day.date ? formatDate(lang, day.date) : null
-  const totals =
-    day.legs.length > 0
-      ? formatLegSummary(lang, {
-          durationS: day.legs.reduce((sum, leg) => sum + leg.durationS, 0),
-          distanceM: day.legs.reduce((sum, leg) => sum + leg.distanceM, 0),
-          estimate: day.legs.some((leg) => leg.estimate),
-        })
-      : null
+  const Card = draggable ? DraggableStopCard : StopCard
 
-  const changeMode = (next: TravelMode) => {
-    setMode(next)
-    onModeChange?.(next)
+  const changeMode = (mode: TravelMode) => {
+    if (mode !== day.mode) handlers?.setDayMode?.(day.id, mode)
   }
-  const changeLock = (which: "start" | "end", value: boolean) => {
-    if (which === "start") setLockStart(value)
-    else setLockEnd(value)
-    onLockChange?.(which, value)
-  }
-  const optimize = () => {
-    if (canOptimize && !optimizing) onOptimize?.()
+
+  let headerMain: ReactNode
+  if (editing === "title" && !readOnly) {
+    headerMain = (
+      <div className="flex min-w-0 flex-1 items-center gap-2">
+        <DayBadge n={n} />
+        <InlineTextInput
+          initial={day.title}
+          placeholder={dayN}
+          maxLength={LIMITS.titleMax}
+          ariaLabel={t("itinerary.dayTitleLabel")}
+          testId="day-title-input"
+          onCommit={(value) => {
+            setEditing(null)
+            const title = value.trim()
+            if (title !== day.title) handlers?.renameDay?.(day.id, title)
+          }}
+          onCancel={() => setEditing(null)}
+        />
+      </div>
+    )
+  } else if (editing === "date" && !readOnly) {
+    headerMain = (
+      <div className="flex min-w-0 flex-1 items-center gap-2">
+        <DayBadge n={n} />
+        <InlineDateInput
+          initial={day.date}
+          onCommit={(next) => {
+            setEditing(null)
+            if (next !== day.date) handlers?.setDayDate?.(day.id, next)
+          }}
+          onCancel={() => setEditing(null)}
+        />
+      </div>
+    )
+  } else {
+    headerMain = (
+      // 点标题行（非按钮区域）：聚焦该天；再点一次取消
+      <button
+        type="button"
+        data-testid="day-section-focus"
+        aria-pressed={focused}
+        onClick={() => handlers?.toggleFocus?.(day.id)}
+        className="flex min-w-0 flex-1 items-center gap-2 self-stretch rounded-sm text-left"
+      >
+        <DayBadge n={n} />
+        {(day.title || date) && (
+          <span className="flex min-w-0 flex-col">
+            {day.title && (
+              <span data-testid="day-section-title" className="ellipsis text-heading text-ink">
+                {day.title}
+              </span>
+            )}
+            {date && (
+              <span data-testid="day-section-date" className="ellipsis text-caption text-ink-3">
+                {date}
+              </span>
+            )}
+          </span>
+        )}
+        <span className="min-w-0 flex-1" />
+      </button>
+    )
   }
 
   return (
     <section
       data-testid="day-section"
       data-day-id={day.id}
+      data-dnd-group={day.id}
       data-day={day.color}
       data-focused={focused || undefined}
       data-collapsed={collapsed || undefined}
@@ -144,72 +195,56 @@ export function DaySection({
     >
       <div
         data-testid="day-section-header"
-        className={cn(SECTION_HEADER_CLASS, focused ? "bg-day-tint" : "hover:bg-surface-2")}
+        data-dnd-header={day.id}
+        data-flip={`header:${day.id}`}
+        data-drop-target={dropTarget === "header" || undefined}
+        className={cn(
+          SECTION_HEADER_CLASS,
+          focused || dropTarget === "header" ? "bg-day-tint" : "hover:bg-surface-2",
+        )}
       >
-        {/* 点标题行（非按钮区域）：聚焦该天；再点一次取消 */}
-        <button
-          type="button"
-          data-testid="day-section-focus"
-          aria-pressed={focused}
-          onClick={onToggleFocus}
-          className="flex min-w-0 flex-1 items-center gap-2 self-stretch rounded-sm text-left"
-        >
-          <DayBadge n={n} />
-          {(day.title || date) && (
-            <span className="flex min-w-0 flex-col">
-              {day.title && <span className="ellipsis text-heading text-ink">{day.title}</span>}
-              {date && <span className="ellipsis text-caption text-ink-3">{date}</span>}
-            </span>
-          )}
-          <span className="min-w-0 flex-1" />
-          {legsLoading && stopCount > 1 ? (
-            <Skeleton className="h-2 w-14 shrink-0 rounded-full bg-surface-sunken dark:bg-surface-2" />
-          ) : (
-            totals && (
-              <span
-                data-testid="day-section-totals"
-                className={cn(
-                  "shrink-0 whitespace-nowrap text-caption transition-colors duration-120 ease-ra",
-                  focused ? "text-day-text" : "text-ink-2",
-                )}
-              >
-                {totals}
-              </span>
-            )
-          )}
-        </button>
+        {headerMain}
         <div className="flex shrink-0 items-center">
           {!readOnly && (
             <DayMenu
-              mode={mode}
-              canOptimize={canOptimize && !optimizing}
+              triggerRef={moreRef}
+              mode={day.mode}
+              canOptimize={canOptimize}
               onModeChange={changeMode}
-              onOptimize={optimize}
-              onRename={onRename}
-              onSetDate={onSetDate}
-              onDelete={onDelete}
+              onOptimize={() => handlers?.optimizeDay?.(day.id)}
+              onRename={() => setEditing("title")}
+              onSetDate={() => setEditing("date")}
+              onDelete={() => setConfirmOpen(true)}
             />
           )}
           <IconButton
             label={
               collapsed
-                ? t("a11y.expandDay", { day: dayLabel })
-                : t("a11y.collapseDay", { day: dayLabel })
+                ? t("a11y.expandDay", { day: label })
+                : t("a11y.collapseDay", { day: label })
             }
             size="sm"
             aria-expanded={!collapsed}
             data-testid="day-section-collapse"
-            onClick={onToggleCollapse}
+            onClick={() => handlers?.toggleCollapse?.(day.id)}
           >
             <CollapseChevron collapsed={collapsed} />
           </IconButton>
         </div>
       </div>
 
+      {collapsed && ghost && <DragGhost stop={ghost} />}
+
       <Collapse open={!collapsed}>
         {stopCount === 0 ? (
           !readOnly && (
-            <EmptyDropZone tone="day" dropTarget={dropTarget} testId="day-empty" className="mt-1">
+            <EmptyDropZone
+              tone="day"
+              groupId={day.id}
+              dropTarget={dropTarget === "empty"}
+              testId="day-empty"
+              className="mt-1"
+            >
               {t("itinerary.emptyDay")}
             </EmptyDropZone>
           )
@@ -218,35 +253,35 @@ export function DaySection({
             <div data-testid="day-section-stops">
               {day.stops.map((stop, i) => {
                 const prev = day.stops[i - 1]
+                const isLast = i === stopCount - 1
                 return (
                   <Fragment key={stop.id}>
                     {prev && (
                       <LegConnector
-                        leg={day.legs[i - 1]}
-                        mode={mode}
-                        loading={legsLoading}
+                        mode={day.mode}
                         hasHandle={!readOnly}
+                        flipKey={`leg:${stop.id}`}
                         fromExpanded={prev.id === expandedStopId}
+                        fromPlaceholder={prev.id === draggingStopId}
+                        toPlaceholder={stop.id === draggingStopId}
                       />
                     )}
-                    <StopCard
+                    <Card
                       stop={stop}
                       index={i + 1}
+                      groupId={day.id}
                       selected={stop.id === selectedStopId}
                       expanded={stop.id === expandedStopId}
-                      peer={peerSelections?.[stop.id]}
-                      draggingBy={peerDragging?.[stop.id]}
+                      peer={peers?.selections?.[stop.id]}
+                      draggingBy={peers?.dragging?.[stop.id]}
                       readOnly={readOnly}
                       first={i === 0}
-                      last={i === stopCount - 1}
-                      lockStart={lockStart}
-                      lockEnd={lockEnd}
-                      onLockStartChange={(value) => changeLock("start", value)}
-                      onLockEndChange={(value) => changeLock("end", value)}
-                      connectBelow={i < stopCount - 1}
+                      last={isLast}
+                      lockStart={i === 0 && day.lockStart}
+                      lockEnd={isLast && day.lockEnd}
+                      connectBelow={!isLast}
                       moveTargets={moveTargets}
-                      currentTargetId={day.id}
-                      onActivate={() => onStopActivate?.(stop.id)}
+                      handlers={handlers}
                     />
                   </Fragment>
                 )
@@ -255,11 +290,13 @@ export function DaySection({
             {!readOnly && (
               <div
                 data-testid="day-section-footer"
+                data-flip={`footer:${day.id}`}
+                data-dnd-end={day.id}
                 className="flex items-center justify-between gap-2 pt-2 pr-2 pb-1 pl-9 max-md:pl-3"
               >
                 <SegmentedControl
                   size="sm"
-                  value={mode}
+                  value={day.mode}
                   onValueChange={changeMode}
                   aria-label={t("a11y.travelMode")}
                   options={TRAVEL_MODES.map((value) => {
@@ -272,18 +309,37 @@ export function DaySection({
                     }
                   })}
                 />
-                <OptimizeButton running={optimizing} disabled={!canOptimize} onClick={optimize} />
+                {/* M2：智能排序还没接上（M6），按钮只保留外观与"少于 3 个地方时禁用"的规则 */}
+                <OptimizeButton
+                  disabled={!canOptimize}
+                  onClick={() => handlers?.optimizeDay?.(day.id)}
+                />
               </div>
             )}
           </>
         )}
       </Collapse>
+
+      {!readOnly && (
+        <DeleteDayDialog
+          open={confirmOpen}
+          onOpenChange={setConfirmOpen}
+          dayLabel={label}
+          count={stopCount}
+          returnFocus={moreRef}
+          onConfirm={() => {
+            setConfirmOpen(false)
+            handlers?.removeDay?.(day.id)
+          }}
+        />
+      )}
     </section>
   )
-}
+})
 
 /** 天的更多菜单：重命名、设置日期、出行方式（单选）、智能排序、删除这一天 */
 function DayMenu({
+  triggerRef,
   mode,
   canOptimize,
   onModeChange,
@@ -292,33 +348,53 @@ function DayMenu({
   onSetDate,
   onDelete,
 }: {
+  triggerRef: RefObject<HTMLButtonElement | null>
   mode: TravelMode
   canOptimize: boolean
   onModeChange: (mode: TravelMode) => void
   onOptimize: () => void
-  onRename?: () => void
-  onSetDate?: () => void
-  onDelete?: () => void
+  onRename: () => void
+  onSetDate: () => void
+  onDelete: () => void
 }) {
   const { t } = useTranslation()
   const ModeIcon = MODE_ICONS[mode]
+  // 重命名 / 设置日期在标题行里原地出现输入框，删除会打开确认框：菜单关闭后焦点交给它们，不还给触发按钮
+  const keepFocus = useRef(false)
+  const handOff = (action: () => void) => () => {
+    keepFocus.current = true
+    action()
+  }
   return (
-    <DropdownMenu>
+    <DropdownMenu
+      onOpenChange={(open) => {
+        if (open) keepFocus.current = false
+      }}
+    >
       <DropdownMenuTrigger
         render={
-          <IconButton label={t("a11y.moreActions")} size="sm" data-testid="day-section-more">
+          <IconButton
+            ref={triggerRef}
+            label={t("a11y.moreActions")}
+            size="sm"
+            data-testid="day-section-more"
+          >
             <Ellipsis />
           </IconButton>
         }
       />
-      <DropdownMenuContent align="end">
-        <DropdownMenuItem data-testid="day-menu-rename" icon={<PencilLine />} onClick={onRename}>
+      <DropdownMenuContent align="end" finalFocus={() => !keepFocus.current}>
+        <DropdownMenuItem
+          data-testid="day-menu-rename"
+          icon={<PencilLine />}
+          onClick={handOff(onRename)}
+        >
           {t("itinerary.dayMenu.rename")}
         </DropdownMenuItem>
         <DropdownMenuItem
           data-testid="day-menu-set-date"
           icon={<CalendarDays />}
-          onClick={onSetDate}
+          onClick={handOff(onSetDate)}
         >
           {t("itinerary.dayMenu.setDate")}
         </DropdownMenuItem>
@@ -337,6 +413,8 @@ function DayMenu({
                   <DropdownMenuRadioItem
                     key={value}
                     value={value}
+                    // 选了出行方式就完成了：关掉整个菜单（Base UI 的单选项默认不关）
+                    closeOnClick
                     data-testid={`day-menu-mode-${value}`}
                     icon={<Icon />}
                   >
@@ -360,11 +438,60 @@ function DayMenu({
           data-testid="day-menu-delete"
           icon={<Trash2 />}
           variant="danger"
-          onClick={onDelete}
+          onClick={handOff(onDelete)}
         >
           {t("itinerary.dayMenu.delete")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+  )
+}
+
+/**
+ * 删除一天的确认框（DESIGN.md §7）：标题"删除这一天"，说明"删除 Day 2？这一天的 3 个地方会移到待安排。"，
+ * 按钮"取消"与危险样式的"删除"。这一天还没有地方时只问"删除 Day 2？"。
+ */
+function DeleteDayDialog({
+  open,
+  onOpenChange,
+  dayLabel,
+  count,
+  returnFocus,
+  onConfirm,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  dayLabel: string
+  count: number
+  returnFocus: RefObject<HTMLButtonElement | null>
+  onConfirm: () => void
+}) {
+  const { t } = useTranslation()
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        width={400}
+        showClose={false}
+        data-testid="confirm-dialog"
+        finalFocus={returnFocus}
+      >
+        <DialogHeader className="pe-0">
+          <DialogTitle>{t("itinerary.dayMenu.delete")}</DialogTitle>
+          <DialogDescription>
+            {count > 0
+              ? t("itinerary.deleteDayConfirm", { day: dayLabel, count })
+              : t("itinerary.deleteDayConfirmEmpty", { day: dayLabel })}
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <DialogClose render={<Button variant="secondary" data-testid="confirm-dialog-cancel" />}>
+            {t("common.cancel")}
+          </DialogClose>
+          <Button variant="danger" data-testid="confirm-dialog-confirm" onClick={onConfirm}>
+            {t("common.delete")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

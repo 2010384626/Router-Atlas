@@ -84,6 +84,13 @@ export const en: Messages = {
       title: "Trip not found",
       body: "The link may have expired, or you have not been invited",
     },
+    limit: {
+      days: "A trip can have up to {{max}} days",
+      stops: "A trip can hold up to {{max}} places",
+    },
+    dev: {
+      addSamples: "Add sample places",
+    },
   },
 
   itinerary: {
@@ -119,10 +126,15 @@ export const en: Messages = {
     deleted: 'Deleted "{{name}}"',
     deleteDayConfirm_one: "Delete {{day}}? Its {{count}} place will move to Unscheduled.",
     deleteDayConfirm_other: "Delete {{day}}? Its {{count}} places will move to Unscheduled.",
+    deleteDayConfirmEmpty: "Delete {{day}}?",
     limitPerDay: "A day can hold up to {{max}} places",
     addressCopied: "Address copied",
     copyAddress: "Copy address: {{address}}",
     noteLabel: "Notes",
+    dayTitleLabel: "Day name",
+    placeNameLabel: "Place name",
+    dateLabel: "Date",
+    clearDate: "Clear date",
   },
 
   optimize: {
@@ -227,7 +239,7 @@ export const en: Messages = {
     goTo: "Go to {{name}}",
     chooseNavApp: "Choose a maps app for navigation",
     moved: "Moved to position {{index}} in {{day}}",
-    dragHandle: "Drag to reorder",
+    dragHandle: 'Drag to reorder "{{name}}"',
     moreActions: "More actions",
     clearSearch: "Clear search",
     searchPlaces: "Search places",
@@ -244,6 +256,13 @@ export const en: Messages = {
     othersCount_other: "{{count}} more people",
     travelMode: "Travel mode",
     draggedBy: "{{name}} is moving this",
+    dragRole: "Draggable",
+    dragInstructions:
+      "Press Space to pick up. Use the up and down arrow keys to move, Space to drop, and Escape to cancel.",
+    dragStart: 'Picked up "{{name}}", position {{index}} in {{day}}',
+    dragOver: "Position {{index}} in {{day}}",
+    dragOutside: "Outside the list. Release to cancel the move",
+    dragCancel: 'Move cancelled. "{{name}}" is back in place',
   },
 
   devkit: {
@@ -364,13 +383,16 @@ export const en: Messages = {
       lifted: "Dragging: lifted, placeholder, insertion line",
       readOnly: "Read-only",
       dayColors: "8 day colors",
-      legs: "Legs: real, estimate, loading",
+      legs: "Legs: real, estimate, loading, no data yet",
+      numberRoll: "Number roll: after a drop, numbers slide to their new value",
+      rollNumbers: "Shuffle numbers",
       daySection: "Day section",
       dayDefault: "Default: fewer than 3 places, optimize disabled",
       dayFocused: "Focused",
       dayCollapsed: "Collapsed",
       dayEmpty: "Empty day",
       dayDropTarget: "Empty day: drag over",
+      dayHeaderDropTarget: "Collapsed day: drag over, opens after 500 ms",
       pool: "Unscheduled",
       poolItems: "With places",
       poolEmpty: "Empty",
@@ -379,7 +401,10 @@ export const en: Messages = {
       optimizeDisabled: "Disabled",
       optimizeRunning: "Optimizing",
       optimizeIconOnly: "Icon only",
-      fullList: "Full list: 380px panel",
+      fullList: "Full list: 380px panel, data kept on this page",
+      fullListHint:
+        "Drag a handle to reorder or move between days. Or Tab to a handle, press Space, use the arrow keys, then press Space again.",
+      resetList: "Reset sample data",
     },
     searchKit: {
       searchBar: "Search bar",
