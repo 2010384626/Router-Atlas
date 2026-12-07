@@ -10,6 +10,8 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   // 环境变量统一放在仓库根目录的 .env；只有 VITE_ 前缀的变量会进入前端。
   envDir: fileURLToPath(new URL("../..", import.meta.url)),
+  // The budget checker follows static imports from index.html, never just the entry chunk.
+  build: { manifest: true },
   resolve: {
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },

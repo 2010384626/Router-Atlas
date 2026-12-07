@@ -428,6 +428,23 @@ describe("Tencent API boundary", () => {
     expect(line.styles.road).toMatchObject({ options: { showArrow: true, borderColor: "#4DB8FF" } })
   })
 
+  it("reuses immutable SDK geometry across theme and preview updates", async () => {
+    const { adapter, line } = await mount()
+    const road: RouteSpec = { ...route, id: "road", kind: "road", arrows: true }
+    adapter.setRoutes([road])
+    const native = line.geometries[0]?.paths[0]
+    adapter.setRoutes([{ ...road, tone: { ...tone, edge: "#4DB8FF" } }])
+    expect(line.geometries[0]?.paths[0]).toBe(native)
+    adapter.setRoutes([
+      {
+        ...road,
+        paths: [road.paths[0]?.map((point) => ({ ...point, lat: point.lat + 0.001 })) ?? []],
+      },
+    ])
+    expect(line.geometries[0]?.paths[0]).not.toBe(native)
+    expect(road.paths[0]?.[0]?.lat).toBe(route.paths[0]?.[0]?.lat)
+  })
+
   it("fades returned road paths for 200ms without changing or rebuilding their coordinates", async () => {
     const { adapter, line } = await mount()
     adapter.setRoutes([route])

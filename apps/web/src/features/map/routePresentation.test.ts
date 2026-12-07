@@ -31,6 +31,23 @@ function fixture() {
 }
 
 describe("order preview presentation", () => {
+  it("does not serialize detailed road geometry on incidental renders", () => {
+    const f = fixture()
+    const road: RouteSpec = {
+      ...route,
+      kind: "road",
+      paths: [Array.from({ length: 10_000 }, (_, i) => ({ lat: 30 + i / 1_000_000, lng: 104 }))],
+    }
+    const options = { preview: null, reduced: true, oldPreview: () => [] }
+    f.presentation.update([road], options)
+    const stringify = vi.spyOn(JSON, "stringify")
+    f.presentation.update([{ ...road, paths: [...road.paths] }], options)
+    const calls = stringify.mock.calls.length
+    stringify.mockRestore()
+    expect(calls).toBe(0)
+    expect(f.setRoutes).toHaveBeenCalledTimes(1)
+  })
+
   it("begins with old schematic order; incidental renders do not restart the 700ms animation", () => {
     const f = fixture()
     const preview = {}

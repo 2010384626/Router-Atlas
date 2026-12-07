@@ -2,6 +2,7 @@ import { Radio } from "@base-ui/react/radio"
 import { RadioGroup } from "@base-ui/react/radio-group"
 import { motion } from "motion/react"
 import { type ReactNode, useId } from "react"
+import { cssSpring } from "@/features/itinerary/springCss"
 import { spring } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 
@@ -34,6 +35,8 @@ export interface SegmentedControlProps<T extends string> {
   "aria-label": string
   className?: string
   disabled?: boolean
+  /** Equal-width CSS indicator using the same spring; avoids fetching Motion's layout engine. */
+  lightweightIndicator?: boolean
   "data-testid"?: string
 }
 
@@ -58,6 +61,7 @@ export function SegmentedControl<T extends string>({
   "aria-label": ariaLabel,
   className,
   disabled,
+  lightweightIndicator = false,
   "data-testid": testId = "segmented-control",
 }: SegmentedControlProps<T>) {
   const layoutId = `seg-thumb-${useId()}`
@@ -71,12 +75,31 @@ export function SegmentedControl<T extends string>({
       disabled={disabled}
       data-testid={testId}
       className={cn(
-        "inline-flex shrink-0 items-stretch rounded-full bg-surface-sunken p-[3px]",
+        "relative inline-flex shrink-0 items-stretch rounded-full bg-surface-sunken p-[3px]",
+        lightweightIndicator && "isolate",
         "data-disabled:opacity-40",
         styles.track,
         className,
       )}
     >
+      {lightweightIndicator && (
+        <span className="pointer-events-none absolute inset-[3px] -z-10" aria-hidden="true">
+          <span
+            data-testid="segmented-lightweight-indicator"
+            className="block h-full rounded-full bg-seg-on shadow-(--shadow-seg) motion-reduce:transition-none!"
+            style={{
+              width: `${100 / options.length}%`,
+              transform: `translateX(${
+                Math.max(
+                  0,
+                  options.findIndex((option) => option.value === value),
+                ) * 100
+              }%)`,
+              transition: `transform ${cssSpring.snappy.duration}ms ${cssSpring.snappy.easing}`,
+            }}
+          />
+        </span>
+      )}
       {options.map((option) => {
         const selected = option.value === value
         const iconOnly = option.label == null
@@ -96,10 +119,11 @@ export function SegmentedControl<T extends string>({
               "hover:text-ink-2 data-checked:text-ink data-disabled:pointer-events-none",
               "max-md:min-w-11 max-md:after:absolute max-md:after:inset-x-0 max-md:after:content-['']",
               styles.option,
+              lightweightIndicator && "flex-1 basis-0",
               iconOnly && styles.iconOnly,
             )}
           >
-            {selected && (
+            {selected && !lightweightIndicator && (
               <motion.span
                 layoutId={layoutId}
                 transition={spring.snappy}

@@ -172,7 +172,7 @@ export const StopCard = memo(function StopCard({
         "group/stop relative rounded-md",
         lifted
           ? [
-              "rotate-1 scale-[1.02] bg-surface shadow-(--shadow-drag)",
+              "rotate-1 scale-[1.02] bg-surface shadow-(--shadow-drag) motion-reduce:rotate-0 motion-reduce:scale-100",
               "transition-[rotate,scale,box-shadow] motion-reduce:transition-none",
               "starting:rotate-0 starting:scale-100 starting:shadow-none",
               "group-data-[dropping]/drag-overlay:rotate-0 group-data-[dropping]/drag-overlay:scale-100 group-data-[dropping]/drag-overlay:shadow-none",
@@ -207,7 +207,7 @@ export const StopCard = memo(function StopCard({
                 "relative z-1 mr-2 grid h-8 w-4 shrink-0 cursor-grab touch-none place-items-center rounded-sm text-ink-3",
                 "before:absolute before:inset-y-0 before:-inset-x-2",
                 "opacity-0 transition-opacity duration-120 ease-ra group-hover/stop:opacity-100 group-focus-within/stop:opacity-100",
-                "max-md:hidden",
+                "max-md:sr-only max-md:focus:not-sr-only max-md:focus:absolute max-md:focus:left-0 max-md:focus:top-1 max-md:focus:size-11 max-md:focus:bg-surface",
                 (lifted || placeholder) && "cursor-grabbing opacity-100",
               )}
             >
@@ -235,7 +235,18 @@ export const StopCard = memo(function StopCard({
                   data-testid="stop-card-body"
                   aria-expanded={expanded}
                   onClick={() => handlers?.activateStop?.(stop.id, group)}
-                  className="ellipsis rounded-sm text-left text-heading text-ink after:absolute after:inset-0 after:rounded-md"
+                  onTouchStart={(event) => {
+                    if (!structureLocked && !readOnly) handleListeners?.onTouchStart?.(event)
+                  }}
+                  onContextMenu={(event) => {
+                    if (
+                      handleListeners &&
+                      !readOnly &&
+                      window.matchMedia("(pointer: coarse)").matches
+                    )
+                      event.preventDefault()
+                  }}
+                  className="ellipsis touch-manipulation select-none rounded-sm text-left text-heading text-ink after:absolute after:inset-0 after:rounded-md [-webkit-touch-callout:none]"
                 >
                   {stop.name}
                 </button>
@@ -529,7 +540,7 @@ function AddressButton({ address }: { address: string }) {
       data-testid="stop-card-address"
       aria-label={t("itinerary.copyAddress", { address })}
       onClick={copy}
-      className="group/address flex max-w-full items-center gap-1 rounded-sm text-left text-caption text-ink-2 transition-colors duration-120 ease-ra hover:text-ink"
+      className="group/address flex max-w-full items-center gap-1 rounded-sm text-left text-caption text-ink-2 transition-colors duration-120 ease-ra hover:text-ink max-md:min-h-11"
     >
       <span className="ellipsis">{address}</span>
       <Copy

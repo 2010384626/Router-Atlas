@@ -40,6 +40,9 @@ export const en: Messages = {
     titleHighlight: "flows",
     subtitle:
       "Pick places on the map, get the best order in one tap, edit together, and jump straight into navigation.",
+    sampleCaption: "Sample trip · 2 days · 5 places",
+    sampleDescription:
+      "Static route illustration: Day 1 has 3 places and Day 2 has 2 places. These are not real roads.",
     features: {
       collab: "Real-time collaboration",
       days: "A route for every day",
@@ -83,6 +86,11 @@ export const en: Messages = {
     backOnline: "Back online",
     readOnly: "You are viewing this trip in read-only mode",
     viewMap: "View map",
+    drawer: {
+      collapsed: "Summary",
+      half: "Half-height trip",
+      full: "Full-height trip",
+    },
     notFound: {
       title: "Trip not found",
       body: "The link may have expired, or you have not been invited",
@@ -156,6 +164,7 @@ export const en: Messages = {
 
   search: {
     placeholder: "Search places, or paste a list",
+    mobilePlaceholder: "Search places",
     addTo: "Add to {{day}}",
     addToLabel: "Add to",
     noResults: 'Nothing found for "{{q}}". Try a shorter keyword, or tap the map.',
@@ -291,6 +300,9 @@ export const en: Messages = {
     themeToDay: "Switch to day theme",
     switchLanguage: "Switch language",
     notifications: "Notifications",
+    drawerHandle: "Adjust trip drawer",
+    drawerInstructions:
+      "Up and down change drawer height. Home shows the summary; End opens fully. In summary, left and right switch days.",
     collaborators: "Collaborators",
     goTo: "Go to {{name}}",
     chooseNavApp: "Choose a maps app for navigation",

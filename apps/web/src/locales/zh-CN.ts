@@ -45,6 +45,8 @@ export const zhCN = {
     /** 标题里带手绘下划线的词，必须是 title 的子串 */
     titleHighlight: "顺路",
     subtitle: "在地图上选点，一键排出最顺的顺序，和同伴一起改，出门时直接跳到导航。",
+    sampleCaption: "示例行程 · 2 天 · 5 个地方",
+    sampleDescription: "静态路线示意：Day 1 有 3 个地方，Day 2 有 2 个地方，不代表真实道路。",
     features: {
       collab: "多人实时协作",
       days: "按天保存多条路线",
@@ -88,6 +90,11 @@ export const zhCN = {
     backOnline: "已重新连接",
     readOnly: "你是以只读方式打开的",
     viewMap: "看地图",
+    drawer: {
+      collapsed: "摘要",
+      half: "半屏行程",
+      full: "全屏行程",
+    },
     notFound: {
       title: "找不到这个行程",
       body: "链接可能已失效，或你还没有被邀请",
@@ -169,6 +176,7 @@ export const zhCN = {
 
   search: {
     placeholder: "搜索地点，或粘贴多个地名",
+    mobilePlaceholder: "搜索地点",
     addTo: "添加到 {{day}}",
     addToLabel: "添加到",
     noResults: "没找到「{{q}}」。试试更短的关键词，或直接在地图上点选。",
@@ -307,6 +315,8 @@ export const zhCN = {
     themeToDay: "切换到白天主题",
     switchLanguage: "切换语言",
     notifications: "通知",
+    drawerHandle: "调整行程抽屉高度",
+    drawerInstructions: "上下方向键调整高度，Home 收起，End 全屏。摘要状态下左右方向键切换天数。",
     collaborators: "协作者",
     goTo: "导航到 {{name}}",
     chooseNavApp: "选择导航用的地图",

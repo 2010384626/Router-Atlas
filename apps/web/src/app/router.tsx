@@ -1,38 +1,48 @@
-import { createBrowserRouter, type RouteObject } from "react-router"
-import { RouterProvider } from "react-router/dom"
-import { LinkEntryPage } from "@/features/collab/LinkEntryPage"
+import { lazy, Suspense } from "react"
+import { BrowserRouter, Route, Routes, useLocation } from "react-router"
 import { HomeRoute } from "./routes/home"
 import { NotFoundRoute } from "./routes/not-found"
-import { TripRoute } from "./routes/trip"
+import { RouteErrorBoundary, RouteLoading } from "./routes/route-state"
 
-/** 路由（PLAN.md §10.1）。/dev/kit 只在开发环境注册，生产构建里连同代码一起被移除。 */
-const devRoutes: RouteObject[] = import.meta.env.DEV
-  ? [
-      {
-        path: "/dev/kit",
-        HydrateFallback: RouteFallback,
-        lazy: async () => {
-          const { DevKitRoute } = await import("./routes/dev-kit")
-          return { Component: DevKitRoute }
-        },
-      },
-    ]
-  : []
+const TripRoute = lazy(() =>
+  import("./routes/trip").then((module) => ({ default: module.TripRoute })),
+)
+const JoinRoute = lazy(() =>
+  import("./routes/link-entry").then((module) => ({ default: module.JoinRoute })),
+)
+const TransferRoute = lazy(() =>
+  import("./routes/link-entry").then((module) => ({ default: module.TransferRoute })),
+)
+// Both the route and the import disappear from production; no runtime feature flag/download.
+const DevKitRoute = import.meta.env.DEV
+  ? lazy(() =>
+      import("./routes/dev-kit-route").then((module) => ({ default: module.DevKitWithProviders })),
+    )
+  : null
 
-/** 懒加载路由加载期间的占位：只铺底色，避免闪白。 */
-function RouteFallback() {
-  return <div className="min-h-dvh bg-bg" />
+/** No route uses data-router loaders/actions: keep the history router's smaller declarative API. */
+export function AppRouter() {
+  return (
+    <BrowserRouter>
+      <AppRoutes />
+    </BrowserRouter>
+  )
 }
 
-const router = createBrowserRouter([
-  { path: "/", Component: HomeRoute },
-  { path: "/trip/:tripId", Component: TripRoute },
-  { path: "/join/:token", element: <LinkEntryPage kind="join" /> },
-  { path: "/transfer/:token", element: <LinkEntryPage kind="transfer" /> },
-  ...devRoutes,
-  { path: "*", Component: NotFoundRoute },
-])
-
-export function AppRouter() {
-  return <RouterProvider router={router} />
+function AppRoutes() {
+  const location = useLocation()
+  return (
+    <RouteErrorBoundary key={location.pathname}>
+      <Suspense fallback={<RouteLoading />}>
+        <Routes>
+          <Route path="/" element={<HomeRoute />} />
+          <Route path="/trip/:tripId" element={<TripRoute />} />
+          <Route path="/join/:token" element={<JoinRoute />} />
+          <Route path="/transfer/:token" element={<TransferRoute />} />
+          {DevKitRoute && <Route path="/dev/kit" element={<DevKitRoute />} />}
+          <Route path="*" element={<NotFoundRoute />} />
+        </Routes>
+      </Suspense>
+    </RouteErrorBoundary>
+  )
 }

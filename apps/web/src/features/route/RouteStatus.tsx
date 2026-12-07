@@ -7,11 +7,18 @@ import type { DayRouteState } from "./types"
 export interface RouteStatusProps {
   route?: DayRouteState | null
   compact?: boolean
+  announce?: boolean
   onRetry?: () => void
   className?: string
 }
 
-export function RouteStatus({ route, compact = false, onRetry, className }: RouteStatusProps) {
+export function RouteStatus({
+  route,
+  compact = false,
+  announce = true,
+  onRetry,
+  className,
+}: RouteStatusProps) {
   const { t } = useTranslation()
   if (!route || route.status === "empty") return null
   const warning =
@@ -43,8 +50,8 @@ export function RouteStatus({ route, compact = false, onRetry, className }: Rout
       )}
     >
       <div
-        role="status"
-        aria-live="polite"
+        role={announce ? "status" : undefined}
+        aria-live={announce ? "polite" : "off"}
         aria-atomic="true"
         className="flex min-w-0 items-start gap-2"
       >

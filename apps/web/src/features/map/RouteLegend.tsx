@@ -13,7 +13,7 @@ export function RouteLegend({ routes, padding }: { routes: RouteSpec[]; padding:
       className="pointer-events-none absolute z-map-ui flex max-w-full flex-col gap-1 rounded-sm border border-line bg-surface p-2 text-caption text-ink-2"
       style={{
         left: padding.left + 12,
-        bottom: padding.bottom + 12,
+        bottom: `calc(var(--drawer-live-height, ${padding.bottom}px) + 12px)`,
         maxWidth: `calc(100% - ${padding.left + padding.right + 80}px)`,
       }}
     >

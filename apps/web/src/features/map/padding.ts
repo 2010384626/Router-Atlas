@@ -25,8 +25,11 @@ export function observeMapPadding(
   let frame = 0
   let parts: HTMLElement[] = []
   let previous = ""
+  const moving = () =>
+    shell.querySelector('[data-testid="mobile-drawer"][data-moving="true"]') !== null
   const update = () => {
     frame = 0
+    if (moving()) return
     const rect = host.getBoundingClientRect()
     const area = probe.getBoundingClientRect()
     const padding: MapPadding = {
@@ -43,9 +46,13 @@ export function observeMapPadding(
           if (getComputedStyle(part).opacity !== "0")
             padding.left = Math.max(padding.left, Math.min(rect.width, bounds.right - rect.left))
           break
-        case "mobile-drawer":
-          padding.bottom = Math.max(padding.bottom, Math.min(rect.height, rect.bottom - bounds.top))
+        case "mobile-drawer": {
+          const settled = Number(part.dataset.settledHeight)
+          padding.bottom = Number.isFinite(settled)
+            ? Math.min(rect.height, settled)
+            : Math.max(padding.bottom, Math.min(rect.height, rect.bottom - bounds.top))
           break
+        }
         case "editor-mobile-top":
           padding.top = Math.max(padding.top, Math.min(rect.height, bounds.bottom - rect.top))
           break
@@ -58,9 +65,14 @@ export function observeMapPadding(
       previous = value
       adapter.setPadding(padding)
       onChange?.(padding)
+      if (shell.dataset.layout === "mobile")
+        shell.dispatchEvent(
+          new CustomEvent("ra:drawer-padding", { bubbles: true, detail: padding }),
+        )
     }
   }
   const schedule = () => {
+    if (moving()) return
     if (!frame) frame = requestAnimationFrame(update)
   }
   const resize = new ResizeObserver(schedule)
@@ -75,7 +87,14 @@ export function observeMapPadding(
       resize.observe(part)
       layout.observe(part, {
         attributes: true,
-        attributeFilter: ["style", "class", "data-snap", "inert"],
+        attributeFilter: [
+          "style",
+          "class",
+          "data-snap",
+          "data-moving",
+          "data-settled-height",
+          "inert",
+        ],
       })
     }
     schedule()

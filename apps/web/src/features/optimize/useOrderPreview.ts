@@ -62,6 +62,12 @@ export function useOrderLayout(
     if (!element) return
     const before = previous.current
     if (dragging && !before?.dragging) cancelFlip(running.current)
+    // The drag controller owns measurement while dragging. Reading all 120 card/leg
+    // rects here on every keyboard/pointer step forces a second layout for no benefit.
+    if (dragging && before) {
+      previous.current = { ...before, signature, dragging }
+      return
+    }
     if (before && before.signature !== signature && !dragging && !before.dragging) {
       playFlip(element, before.positions, running.current, {
         animate: !prefersReducedMotion(),

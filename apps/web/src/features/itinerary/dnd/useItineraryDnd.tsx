@@ -9,7 +9,8 @@ import {
   type KeyboardCoordinateGetter,
   KeyboardSensor,
   type Modifier,
-  PointerSensor,
+  MouseSensor,
+  TouchSensor,
   useSensor,
   useSensors,
 } from "@dnd-kit/core"
@@ -67,6 +68,8 @@ const FLIP_MAX_AGE_MS = 600
 
 /** 桌面端按住手柄移动 4px 即拿起（手柄之外的地方不能拖） */
 const POINTER_OPTIONS = { activationConstraint: { distance: 4 } }
+/** TouchSensor can cancel native scrolling after activation; PointerSensor cannot. */
+export const TOUCH_OPTIONS = { activationConstraint: { delay: 250, tolerance: 8 } }
 /** 浮层：层级 --z-drag；高度随内容（展开的卡片被拿起时也只显示收起态的那一行） */
 const OVERLAY_STYLE: CSSProperties = { zIndex: "var(--z-drag)", height: "auto" }
 const FADE = `opacity ${dur.fast * 1000}ms cubic-bezier(${ease.join(", ")})`
@@ -343,6 +346,13 @@ export function useItineraryDnd({ snapshot, actions, collapsed }: UseItineraryDn
       else ui.selectStop(stopId, { expand: false })
 
       const keyboard = isKeyboardEvent(activatorEvent)
+      if (activatorEvent.type === "touchstart") {
+        try {
+          navigator.vibrate?.(10)
+        } catch {
+          // Haptics are optional; unsupported/restricted devices keep the same drag behavior.
+        }
+      }
       const node = root.querySelector<HTMLElement>(`[data-dnd-stop="${CSS.escape(stopId)}"]`)
       const scrollEl = getScrollableAncestors(root, 1)[0] ?? null
       const geometry = measureGeometry(root)
@@ -478,7 +488,8 @@ export function useItineraryDnd({ snapshot, actions, collapsed }: UseItineraryDn
     [coordinateGetter, reduceMotion],
   )
   const sensors = useSensors(
-    useSensor(PointerSensor, POINTER_OPTIONS),
+    useSensor(MouseSensor, POINTER_OPTIONS),
+    useSensor(TouchSensor, TOUCH_OPTIONS),
     useSensor(KeyboardSensor, keyboardOptions),
   )
 

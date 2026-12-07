@@ -5,3 +5,7 @@ process.env.NODE_ENV = "production"
 
 const { build } = await import("vite")
 await build()
+
+// Fail the build if the entire static home dependency graph exceeds the M8 budget.
+const { checkHomeBundle } = await import("./check-bundle.mjs")
+await checkHomeBundle()

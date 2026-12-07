@@ -22,7 +22,23 @@ export default defineConfig({
     colorScheme: "light",
     trace: "retain-on-failure",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: [
+    {
+      name: "chromium",
+      testIgnore: /m8-(mobile|performance)\.spec\.ts/,
+      use: { ...devices["Desktop Chrome"] },
+    },
+    {
+      name: "mobile-chromium",
+      testMatch: /m8-(mobile|smoke)\.spec\.ts/,
+      use: { ...devices["iPhone 13"], browserName: "chromium", deviceScaleFactor: 1 },
+    },
+    {
+      name: "english-chromium",
+      testMatch: /m8-smoke\.spec\.ts/,
+      use: { ...devices["Desktop Chrome"], locale: "en-US" },
+    },
+  ],
   webServer: [
     {
       command: "npm run dev:e2e",

@@ -1,5 +1,6 @@
 import type { PathLeg, TravelMode } from "@route-atlas/core"
 import { formatLegSummary } from "@route-atlas/core"
+import { memo } from "react"
 import { useTranslation } from "react-i18next"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useLang } from "@/lib/i18n"
@@ -31,7 +32,7 @@ export interface LegConnectorProps {
  * 有数据时文字 caption、--ink-3，左对齐于名称，前面是 12px 的出行方式图标；估算值前加"≈"；加载中是 56px 骨架条。
  * 放在 data-day 作用域内（DaySection 已提供）。
  */
-export function LegConnector({
+export const LegConnector = memo(function LegConnector({
   leg,
   mode,
   loading = false,
@@ -91,4 +92,4 @@ export function LegConnector({
       )}
     </div>
   )
-}
+})

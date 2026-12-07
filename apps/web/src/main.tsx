@@ -1,4 +1,4 @@
-import "@fontsource-variable/geist/wght.css"
+import "./app/font.css"
 import "./styles/globals.css"
 import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"

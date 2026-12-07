@@ -1,4 +1,5 @@
 import { create } from "zustand"
+import type { DrawerSnap } from "./editorLayout"
 
 /**
  * 行程编辑器的界面状态（PLAN.md §10.2）：选中、展开、活动的天、聚焦的天、折叠、拖拽预览。
@@ -12,6 +13,8 @@ export interface DragPreview {
 }
 
 export interface TripUiState {
+  drawerSnap: DrawerSnap
+  setDrawerSnap: (snap: DrawerSnap) => void
   selectedStopId: string | null
   /** 同一时间只展开一张卡片（DESIGN.md §4.4） */
   expandedStopId: string | null
@@ -39,6 +42,7 @@ export interface TripUiState {
 }
 
 const initial = {
+  drawerSnap: "half" as DrawerSnap,
   selectedStopId: null,
   expandedStopId: null,
   activeDayId: null,
@@ -51,6 +55,7 @@ const initial = {
 
 export const useTripUi = create<TripUiState>((set) => ({
   ...initial,
+  setDrawerSnap: (drawerSnap) => set({ drawerSnap }),
   selectStop: (stopId, opts) =>
     set((s) => ({
       selectedStopId: stopId,

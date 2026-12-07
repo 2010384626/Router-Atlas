@@ -1,7 +1,8 @@
-import { type ReactNode, type UIEvent, useRef } from "react"
+import { type ReactNode, type Ref, type UIEvent, useRef } from "react"
 import { cn } from "@/lib/utils"
 
 export interface PanelScrollAreaProps {
+  ref?: Ref<HTMLDivElement>
   children?: ReactNode
   className?: string
   /** 滚动位置跨过顶部时回调（true = 已离开顶部），用来显示顶栏下的渐隐阴影 */
@@ -13,7 +14,12 @@ export interface PanelScrollAreaProps {
  * 行程列表（ItineraryList）自带样张 .list 的内边距（上 4、左右 8、下 8），放别的内容时自己加。
  * 滚动条隐藏，滚动的提示交给顶栏的渐隐阴影。
  */
-export function PanelScrollArea({ children, className, onScrolledChange }: PanelScrollAreaProps) {
+export function PanelScrollArea({
+  ref,
+  children,
+  className,
+  onScrolledChange,
+}: PanelScrollAreaProps) {
   const scrolledRef = useRef(false)
 
   function handleScroll(event: UIEvent<HTMLDivElement>) {
@@ -25,6 +31,7 @@ export function PanelScrollArea({ children, className, onScrolledChange }: Panel
 
   return (
     <div
+      ref={ref}
       data-testid="panel-scroll"
       onScroll={handleScroll}
       className={cn(

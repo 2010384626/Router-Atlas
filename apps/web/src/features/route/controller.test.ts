@@ -33,6 +33,23 @@ function setup(send: PathTransport = async (_mode, points) => response(points)) 
 const settle = () => vi.advanceTimersByTimeAsync(PATH_DEBOUNCE_MS + 1)
 
 describe("day route controller", () => {
+  it("bounds retained pair caches across trips while keeping the current day's geometry", async () => {
+    for (let index = 0; index < 505; index++) {
+      const from = { lat: 25 + index / 1000, lng: 105 }
+      const to = { lat: 26 + index / 1000, lng: 106 }
+      client.setQueryData(pathKey("driving", from, to), { leg: response([from, to]).legs[0] })
+    }
+    const { controller } = setup()
+    const snapshot = trip()
+    controller.update("trip", snapshot, idleUi, true)
+    await settle()
+    expect(client.getQueryCache().findAll({ queryKey: ["route-path"] }).length).toBeLessThanOrEqual(
+      500,
+    )
+    expect(controller.read("trip", snapshot, idleUi, true).current?.status).toBe("road")
+    expect(client.getQueryData(pathKey("driving", pointA, pointB))).toBeDefined()
+  })
+
   it("debounces only the current day; unchanged snapshots and cache-only revisits issue no requests", async () => {
     const { controller, transport } = setup()
     const snapshot = trip([day(), day("two", [pointB, pointA])])

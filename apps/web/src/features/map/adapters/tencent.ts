@@ -2,6 +2,7 @@ import type { LatLng } from "@route-atlas/core"
 import { cubicBezier } from "motion"
 import { dur, ease } from "@/lib/motion"
 import { createMarkerEl, prefersReducedMotion, updateMarkerEl } from "../markerDom"
+import { samePaths } from "../routeEquality"
 import {
   loadTencentSdk,
   type TencentLatLng,
@@ -90,6 +91,7 @@ export class TencentMapAdapter implements MapAdapter {
   private overlays = new Map<string, MarkerOverlay>()
   private markers: MarkerSpec[] = []
   private routes: RouteSpec[] = []
+  private nativePaths = new WeakMap<LatLng[], TencentLatLng[]>()
   private theme: "light" | "dark" = "light"
   private viewport: Viewport = { width: 1, height: 1, padding: { ...EMPTY_PADDING } }
   private events = new Map<keyof MapEvents, Set<(event: never) => void>>()
@@ -212,6 +214,9 @@ export class TencentMapAdapter implements MapAdapter {
     this.root?.remove()
     this.root = null
     this.events.clear()
+    this.nativePaths = new WeakMap()
+    this.routes = []
+    this.markers = []
     this.clearInteraction()
   }
 
@@ -306,20 +311,16 @@ export class TencentMapAdapter implements MapAdapter {
     if (
       this.reveal &&
       !routes.some(
-        (route) =>
-          route.id === this.reveal?.id &&
-          JSON.stringify(route.paths) === JSON.stringify(this.reveal.paths),
+        (route) => route.id === this.reveal?.id && samePaths(route.paths, this.reveal.paths),
       )
     )
       this.cancelReveal()
     const changed = routes.filter(
       (route) =>
         (route.kind === "road" || route.kind === "mock") &&
-        !this.routes.some(
-          (old) => old.id === route.id && JSON.stringify(old.paths) === JSON.stringify(route.paths),
-        ),
+        !this.routes.some((old) => old.id === route.id && samePaths(old.paths, route.paths)),
     )
-    this.routes = structuredClone(routes)
+    this.routes = routes
     for (const id of this.fades.keys())
       if (!routes.some((route) => route.id === id)) this.fades.delete(id)
     const route = routes.findLast(
@@ -331,7 +332,7 @@ export class TencentMapAdapter implements MapAdapter {
     if (this.fades.size && !this.fadeFrame) this.startFade()
     if (route?.paths.length && !prefersReducedMotion()) {
       this.cancelReveal()
-      const reveal = { id: route.id, paths: structuredClone(route.paths), progress: 0 }
+      const reveal = { id: route.id, paths: route.paths, progress: 0 }
       this.reveal = reveal
       const start = performance.now()
       const frame = (now: number) => {
@@ -353,7 +354,7 @@ export class TencentMapAdapter implements MapAdapter {
   animateRoutesTo(routes: RouteSpec[], { duration }: { duration: number }): Promise<void> {
     this.cancelRouteAnimation()
     this.cancelReveal()
-    const to = structuredClone(routes)
+    const to = routes
     if (!this.map || duration <= 0 || prefersReducedMotion()) {
       this.routes = to
       this.renderRoutes()
@@ -532,7 +533,14 @@ export class TencentMapAdapter implements MapAdapter {
           reveal && index === route.paths.length - 1 ? tracePath(path, reveal.progress) : path,
         )
         .filter((path) => path.length > 1)
-        .map((path) => path.map((point) => this.latLng(point)))
+        .map((path) => {
+          let native = this.nativePaths.get(path)
+          if (!native) {
+            native = path.map((point) => this.latLng(point))
+            this.nativePaths.set(path, native)
+          }
+          return native
+        })
       if (paths.length)
         geometries.push({ id: route.id, styleId: route.id, paths, rank: route.dimmed ? 0 : 1 })
     }

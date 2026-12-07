@@ -56,6 +56,7 @@ export interface EditorShellProps {
   /** 手机抽屉的吸附点（受控）；不传时由外壳自己管理，默认半屏 */
   drawerSnap?: DrawerSnap
   onDrawerSnapChange?: (snap: DrawerSnap) => void
+  onDrawerDayStep?: (step: -1 | 1) => void
   /**
    * viewport：占满视口（真实页面）；contained：占满父元素（/dev/kit 的固定尺寸预览框）。
    * 两种模式下所有定位都相对外壳自己，不读窗口尺寸。
@@ -92,6 +93,7 @@ export function EditorShell({
   onCollapsedChange,
   drawerSnap: drawerSnapProp,
   onDrawerSnapChange,
+  onDrawerDayStep,
   frame = "viewport",
   forceLayout,
   className,
@@ -153,7 +155,9 @@ export function EditorShell({
             footer={panelFooter}
             controls={mobileControls}
             snap={snap}
-            onViewMap={() => setSnap("half")}
+            onSnapChange={setSnap}
+            onDayStep={onDrawerDayStep}
+            trackToast={frame === "viewport"}
           >
             {panelBody}
           </MobileDrawer>

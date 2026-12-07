@@ -31,6 +31,7 @@ export interface RouteSpec {
   tone: DayTone
   dimmed?: boolean
   arrows?: boolean
+  /** Immutable geometry: adapters may retain array references; updates replace the path. */
   paths: LatLng[][]
 }
 

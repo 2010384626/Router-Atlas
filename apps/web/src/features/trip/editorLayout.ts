@@ -19,7 +19,7 @@ export const SEARCH_WIDTH: Record<WideLayout, number> = { desktop: 420, tablet: 
 /** 收起时面板额外多移出的距离，让 --shadow-panel 的投影也一起离开视口 */
 export const PANEL_HIDE_EXTRA = 32
 
-/** 手机抽屉的吸附点（§5.5）。M1 只做静态展示，M8 加拖动与吸附（spring.drawer）。 */
+/** 手机抽屉的吸附点（§5.5）。 */
 export type DrawerSnap = "collapsed" | "half" | "full"
 
 /**
@@ -30,6 +30,43 @@ export const DRAWER_HEIGHT: Record<DrawerSnap, string> = {
   collapsed: "calc(120px + env(safe-area-inset-bottom))",
   half: "52%",
   full: "calc(100% - 56px - env(safe-area-inset-top))",
+}
+
+export const DRAWER_SNAPS: readonly DrawerSnap[] = ["collapsed", "half", "full"]
+
+/** Keep the 120px summary above the home indicator; full height leaves the safe top bar free. */
+export function drawerHeights(height: number, safeTop = 0, safeBottom = 0) {
+  const full = Math.max(0, height - 56 - safeTop)
+  const collapsed = Math.min(full, 120 + safeBottom)
+  return { collapsed, half: Math.max(collapsed, Math.min(full, height * 0.52)), full }
+}
+
+/** Velocity is in height px/s (up is positive), not pointer coordinates. */
+export function drawerSnapAt(
+  height: number,
+  velocity: number,
+  heights: Record<DrawerSnap, number>,
+): DrawerSnap {
+  if (velocity > 500) return DRAWER_SNAPS.find((snap) => heights[snap] > height + 1) ?? "full"
+  if (velocity < -500)
+    return [...DRAWER_SNAPS].reverse().find((snap) => heights[snap] < height - 1) ?? "collapsed"
+  return DRAWER_SNAPS.reduce((nearest, snap) =>
+    Math.abs(heights[snap] - height) < Math.abs(heights[nearest] - height) ? snap : nearest,
+  )
+}
+
+export function drawerKeySnap(snap: DrawerSnap, key: string): DrawerSnap | null {
+  const index = DRAWER_SNAPS.indexOf(snap)
+  if (key === "Home") return "collapsed"
+  if (key === "End") return "full"
+  if (key === "ArrowUp") return DRAWER_SNAPS[Math.min(2, index + 1)]
+  if (key === "ArrowDown") return DRAWER_SNAPS[Math.max(0, index - 1)]
+  return null
+}
+
+/** The list keeps native scrolling unless the gesture is moving the sheet at an edge. */
+export function shouldDragDrawer(snap: DrawerSnap, scrollTop: number, deltaY: number) {
+  return snap !== "full" || (scrollTop <= 0 && deltaY > 0)
 }
 
 /** 手机顶栏占的高度：12px 上边距 + 44px 控件，再加顶部安全区（§3.3） */

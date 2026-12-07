@@ -66,7 +66,7 @@ export function BoundSearchBar({
         aria-label={t("a11y.searchPlaces")}
       >
         <Search aria-hidden="true" className="size-[18px] shrink-0 text-ink-3" />
-        <span className="ellipsis text-body text-ink-3">{t("search.placeholder")}</span>
+        <span className="ellipsis text-body text-ink-3">{t("search.mobilePlaceholder")}</span>
         {hint && <BorderBeam iterations={1} />}
       </Dialog.Trigger>
       <Dialog.Portal>
@@ -286,7 +286,7 @@ function SearchSession({
             autoComplete="off"
             spellCheck={false}
             enterKeyHint="search"
-            placeholder={t("search.placeholder")}
+            placeholder={t(mobile ? "search.mobilePlaceholder" : "search.placeholder")}
             value={query}
             onChange={(event) => changeQuery(event.target.value)}
             onFocus={() => {

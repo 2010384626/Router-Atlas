@@ -1,4 +1,5 @@
-import { type ErrorCode, isErrorCode, type Me } from "@route-atlas/core"
+import type { Me } from "@route-atlas/core"
+import { type ErrorCode, isErrorCode } from "@route-atlas/core/errors"
 import { i18n } from "./i18n"
 
 export class ApiError extends Error {

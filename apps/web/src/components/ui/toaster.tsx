@@ -12,7 +12,7 @@ import { useMultiline } from "./use-multiline"
  * Toast（sonner，DESIGN.md §4.8）。
  * - 外观：白天 --ink 底白字；黑夜 --surface-2 底、--ink 字、1px --line-strong（令牌 --toast-*）。
  *   单行胶囊、多行 --r-md；内边距 10 16；label 字号；--shadow-pop。左侧可带 16px 图标。
- * - 位置：桌面底部居中；手机（< 768）在抽屉上方（距底 136px + 安全区）。
+ * - 位置：桌面底部居中；手机（< 768）跟随抽屉的实时高度，并避开顶部安全区。
  * - 时长：普通 3 秒；带"撤销"的 8 秒，撤销是右侧的文字按钮（--toast-action 色）。
  * - 播报：sonner 的容器自带 aria-live="polite"。
  *
@@ -20,8 +20,9 @@ import { useMultiline } from "./use-multiline"
  */
 
 const DURATION = { plain: 3000, undo: 8000 } as const
-/** 手机上 Toast 离视口底部的距离：抽屉收起态 120px + 16px */
-const MOBILE_BOTTOM = "calc(136px + env(safe-area-inset-bottom, 0px))"
+/** Follow the live drawer without React renders. Clamp tall toasts below the top safe area. */
+const MOBILE_BOTTOM =
+  "min(calc(var(--ra-drawer-height, env(safe-area-inset-bottom, 0px)) + 16px), calc(100dvh - env(safe-area-inset-top, 0px) - 12px - var(--front-toast-height, 80px)))"
 const MOBILE_QUERY = "(max-width: 767.98px)"
 
 function subscribeMobile(onChange: () => void) {

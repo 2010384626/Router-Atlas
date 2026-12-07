@@ -14,7 +14,7 @@ const BREATH_S = 1.4
  * 连接状态（DESIGN.md §4.3），放在行程标题右侧：
  * - 已同步：8px 的 --success 实心点
  * - 同步中：--ink-3 的点呼吸闪烁（减少动态效果时静止）
- * - 离线：小胶囊，--warning 文字 + 12% 透明度的 --warning 底，写着"离线"
+ * - 离线：小胶囊，--warning 文字 + --surface 底（12% warning 底不满足 AA 对比度），写着"离线"
  * 两种点没有可见文字，用 role="img" + aria-label 提供名称；桌面悬停 400ms 后显示同样的文字提示。
  */
 export function SyncStatus({ state, className }: { state: SyncState; className?: string }) {
@@ -28,7 +28,7 @@ export function SyncStatus({ state, className }: { state: SyncState; className?:
         data-testid="sync-status"
         data-state={state}
         className={cn(
-          "inline-flex h-5 shrink-0 items-center whitespace-nowrap rounded-full bg-warning/12 px-2 text-caption font-medium text-warning",
+          "inline-flex h-5 shrink-0 items-center whitespace-nowrap rounded-full border border-warning/20 bg-surface px-2 text-caption font-medium text-warning",
           className,
         )}
       >

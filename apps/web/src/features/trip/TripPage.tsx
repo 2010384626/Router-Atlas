@@ -7,7 +7,7 @@ import {
   type TripSnapshot,
 } from "@route-atlas/core"
 import { useMutation } from "@tanstack/react-query"
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useParams, useSearchParams } from "react-router"
 import type * as Y from "yjs"
@@ -18,9 +18,10 @@ import { TripCollaborationControls } from "@/features/collab/TripCollaborationCo
 import { useCollaboration } from "@/features/collab/useCollaboration"
 import { usePresence } from "@/features/collab/usePresence"
 import { DayBadge, ItineraryList, MIN_STOPS_TO_OPTIMIZE } from "@/features/itinerary"
-import type { MapAdapter, MapEvents } from "@/features/map/adapters/types"
+import type { MapAdapter, MapEvents, MapPadding } from "@/features/map/adapters/types"
 import { MapCanvas } from "@/features/map/MapCanvas"
 import { MapControls } from "@/features/map/MapControls"
+import { prefersReducedMotion } from "@/features/map/markerDom"
 import { useMapControls } from "@/features/map/useMapControls"
 import { OptimizeButton } from "@/features/optimize/OptimizeButton"
 import { useOptimizeDay } from "@/features/optimize/useOptimizeDay"
@@ -34,6 +35,7 @@ import { MapPickLayer } from "@/features/search/MapPickLayer"
 import { SearchBar } from "@/features/search/SearchBar"
 import { useMapPick } from "@/features/search/useMapPick"
 import { renameTrip, useTripDetail } from "@/features/trips/queries"
+import { saveTripPreview } from "@/features/trips/tripPreview"
 import { ApiError, errorCode } from "@/lib/api"
 import { useLang } from "@/lib/i18n"
 import { queryClient, useMe } from "@/lib/query"
@@ -115,6 +117,18 @@ function TripEditor({ doc, detail, me }: { doc: Y.Doc; detail: TripDetail; me: M
   useEffect(() => {
     queryClient.setQueryData(["local-trip", detail.id], snapshot)
   }, [snapshot, detail.id])
+  const previewSnapshot = useRef(snapshot)
+  previewSnapshot.current = snapshot
+  useEffect(() => {
+    // Persist only a disposable schematic on leave/pagehide, not the CRDT on every drag frame.
+    // A cold home can then draw cards without importing the document/IndexedDB stack.
+    const save = () => saveTripPreview(detail.id, previewSnapshot.current)
+    window.addEventListener("pagehide", save)
+    return () => {
+      window.removeEventListener("pagehide", save)
+      save()
+    }
+  }, [detail.id])
   useEffect(() => {
     if (!searchParams.has("new") || readOnly) return
     const frame = requestAnimationFrame(() => {
@@ -134,6 +148,31 @@ function TripEditor({ doc, detail, me }: { doc: Y.Doc; detail: TripDetail; me: M
       : activeDayId
   const [adapter, setAdapter] = useState<MapAdapter | null>(null)
   const [panelCollapsed, setPanelCollapsed] = useState(false)
+  const drawerSnap = useTripUi((s) => s.drawerSnap)
+  useEffect(() => {
+    if (!adapter) return
+    const keepSelectedVisible = (event: Event) => {
+      const shell = event.target
+      if (!(shell instanceof HTMLElement) || adapter.isInteracting()) return
+      const ui = useTripUi.getState()
+      if (!ui.selectedStopId || ui.dragPreview) return
+      const stop = findStop(snapshot, ui.selectedStopId)
+      if (!stop) return
+      const point = adapter.project(stop)
+      const padding = (event as CustomEvent<MapPadding>).detail
+      // Full-screen intentionally covers the map. Do not try to fit a point into a zero-height strip.
+      if (!point || shell.clientHeight - padding.top - padding.bottom < 44) return
+      if (
+        point.y < padding.top + 16 ||
+        point.y > shell.clientHeight - padding.bottom - 16 ||
+        point.x < padding.left + 16 ||
+        point.x > shell.clientWidth - padding.right - 16
+      )
+        adapter.flyTo({ center: stop }, { duration: prefersReducedMotion() ? 0 : 600 })
+    }
+    document.addEventListener("ra:drawer-padding", keepSelectedVisible)
+    return () => document.removeEventListener("ra:drawer-padding", keepSelectedVisible)
+  }, [adapter, snapshot])
   const dayRoutes = useDayRoutes(detail.id, snapshot)
   const optimizeDay = useOptimizeDay(detail.id, doc, readOnly, adapter, dayRoutes)
   const controls = useMapControls(adapter, snapshot, dayRoutes)
@@ -191,6 +230,16 @@ function TripEditor({ doc, detail, me }: { doc: Y.Doc; detail: TripDetail; me: M
       <EditorShell
         collapsed={panelCollapsed}
         onCollapsedChange={setPanelCollapsed}
+        drawerSnap={drawerSnap}
+        onDrawerSnapChange={(snap) => useTripUi.getState().setDrawerSnap(snap)}
+        onDrawerDayStep={(step) => {
+          const index = snapshot.days.findIndex((day) => day.id === dayRoutes.targetDayId)
+          const next = snapshot.days[Math.max(0, Math.min(snapshot.days.length - 1, index + step))]
+          if (!next) return
+          const ui = useTripUi.getState()
+          ui.setActiveDay(next.id)
+          if (ui.focusedDayId) ui.setFocusDay(next.id)
+        }}
         map={
           <>
             <MapCanvas
@@ -202,6 +251,8 @@ function TripEditor({ doc, detail, me }: { doc: Y.Doc; detail: TripDetail; me: M
               onReady={setAdapter}
               onRevealStop={() => {
                 setPanelCollapsed(false)
+                const ui = useTripUi.getState()
+                if (ui.drawerSnap === "collapsed") ui.setDrawerSnap("half")
                 closePick()
               }}
             />
@@ -355,16 +406,22 @@ function DrawerSummary({
   onOptimize: (dayId: string) => void
 }) {
   const lang = useLang()
+  const { t } = useTranslation()
   const optimizingDayId = useTripUi((s) => s.optimizingDayId)
+  const drawerSnap = useTripUi((s) => s.drawerSnap)
   const dayId = dayRoutes.targetDayId
+  const dayCollapsed = useTripUi((s) => Boolean(dayId && s.collapsed[dayId]))
   const index = snapshot.days.findIndex((day) => day.id === dayId)
   const day = snapshot.days[index]
   if (!day) return null
   return (
     <div data-testid="drawer-summary-day" data-day-id={day.id} className="flex items-center gap-3">
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
+        <div aria-live="polite" aria-atomic="true" className="flex items-center gap-2">
           <DayBadge n={index + 1} color={day.color} />
+          <span className="text-caption text-ink-2">
+            {t("itinerary.placeCount", { count: day.stops.length })}
+          </span>
           <SyncStatus state={syncState} />
         </div>
         {day.stops.length > 1 && dayRoutes.current && (
@@ -372,7 +429,11 @@ function DrawerSummary({
             <p data-testid="drawer-route-total" className="mt-1 text-caption text-ink-2">
               {formatLegSummary(lang, dayRoutes.current.total)}
             </p>
-            <RouteStatus route={dayRoutes.current} compact />
+            <RouteStatus
+              route={dayRoutes.current}
+              compact
+              announce={drawerSnap === "collapsed" || dayCollapsed}
+            />
           </>
         )}
       </div>

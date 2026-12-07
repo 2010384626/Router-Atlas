@@ -1,6 +1,22 @@
+.home-page {
+  display: flex;
+  flex-direction: column;
+  background-size: 100% 60vh;
+}
+.home-header {
+  padding-top: env(safe-area-inset-top);
+}
+.home-header-inner,
+.home-main {
+  padding-left: max(16px, env(safe-area-inset-left));
+  padding-right: max(16px, env(safe-area-inset-right));
+}
+.home-main {
+  flex: 1;
+}
 .home-header[data-scrolled="true"] {
   background: var(--glass-bg);
-  border-bottom: 1px solid var(--glass-line);
+  box-shadow: inset 0 -1px 0 var(--glass-line);
   backdrop-filter: blur(20px) saturate(1.6);
 }
 @supports not (backdrop-filter: blur(1px)) {
@@ -10,6 +26,7 @@
 }
 .trip-card {
   box-shadow: var(--shadow-trip);
+  animation: home-card-enter var(--home-card-duration, 200ms) var(--ease-ra) both;
   transition:
     box-shadow 200ms var(--ease-ra),
     translate 200ms var(--ease-ra);
@@ -29,4 +46,249 @@
   background-image: radial-gradient(circle, var(--line-strong) 1px, transparent 1px);
   background-size: 20px 20px;
   opacity: 0.4;
+}
+
+.home-intro {
+  display: flex;
+  min-height: calc(
+    100dvh -
+    64px -
+    32px -
+    40px -
+    env(safe-area-inset-top) -
+    env(safe-area-inset-bottom)
+  );
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  padding-top: 32px;
+  text-align: center;
+}
+.home-title-unit {
+  display: inline-block;
+  white-space: pre;
+  animation: home-title-enter var(--home-enter-duration) var(--ease-ra) both;
+}
+.home-title-highlight {
+  position: relative;
+  display: inline-block;
+  white-space: nowrap;
+}
+.home-title-underline {
+  position: absolute;
+  right: 0;
+  bottom: -4px;
+  left: 0;
+  width: 100%;
+  height: 12px;
+  overflow: visible;
+}
+.home-title-underline path {
+  stroke-dasharray: 1;
+  animation: home-route-reveal var(--home-underline-duration) var(--ease-ra) var(--home-title-end)
+    both;
+}
+.home-subtitle {
+  max-width: 460px;
+}
+.home-subtitle:lang(en) {
+  max-width: 540px;
+}
+.home-features {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.home-feature {
+  display: flex;
+  min-height: 32px;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-full);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption--line-height);
+}
+.home-sample {
+  position: relative;
+  width: 100%;
+  max-width: 720px;
+  height: 280px;
+  margin-top: 8px;
+  overflow: hidden;
+  border: 1px solid var(--float-line);
+  border-radius: var(--r-lg);
+  background: var(--map-land);
+  box-shadow: var(--shadow-panel);
+}
+.home-sample-map {
+  position: absolute;
+  inset: 0;
+}
+.home-sample-reveal {
+  fill: none;
+  stroke: var(--on-brand);
+  stroke-width: 12;
+  stroke-dasharray: 1;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+  animation: home-route-reveal var(--home-route-duration) var(--ease-ra) var(--home-route-start)
+    both;
+}
+.home-sample-route,
+.home-sample-route-edge {
+  fill: none;
+  stroke: var(--day);
+  stroke-width: 4;
+  stroke-dasharray: 8 8;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.home-sample-route-edge {
+  stroke: var(--day-text);
+  stroke-width: 6;
+}
+.home-sample-place {
+  position: absolute;
+  width: 32px;
+  height: 32px;
+  transform: translate(-50%, -50%);
+}
+.home-sample-number {
+  position: relative;
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border: 2.5px solid var(--marker-ring);
+  border-radius: var(--r-full);
+  background: var(--day);
+  color: var(--day-on);
+  box-shadow:
+    0 0 0 1px var(--day-text),
+    var(--shadow-marker);
+  font-size: var(--text-label);
+  font-weight: 700;
+  line-height: var(--text-label--line-height);
+}
+.home-sample-day {
+  position: absolute;
+  top: 5px;
+  left: 26px;
+  display: flex;
+  height: 22px;
+  align-items: center;
+  padding: 0 8px;
+  border: 2px solid var(--marker-ring);
+  border-radius: var(--r-full);
+  background: var(--day);
+  color: var(--day-on);
+  font-size: var(--text-micro);
+  font-weight: 700;
+  line-height: var(--text-micro--line-height);
+  white-space: nowrap;
+}
+.home-sample-caption {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  max-width: calc(100% - 24px);
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-full);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption--line-height);
+}
+.home-footer {
+  padding: 0 max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom))
+    max(16px, env(safe-area-inset-left));
+}
+.home-action-loading {
+  position: fixed;
+  bottom: max(24px, env(safe-area-inset-bottom));
+  left: 50%;
+  z-index: var(--z-popover);
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-full);
+  background: var(--surface);
+  color: var(--ink-2);
+  box-shadow: var(--shadow-pop);
+  transform: translateX(-50%);
+}
+@keyframes home-title-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes home-card-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+@keyframes home-title-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes home-route-reveal {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@media (min-width: 768px) {
+  .home-header-inner,
+  .home-main {
+    padding-left: max(24px, env(safe-area-inset-left));
+    padding-right: max(24px, env(safe-area-inset-right));
+  }
+}
+@media (max-width: 767px) {
+  .home-intro {
+    gap: 16px;
+  }
+  .home-features {
+    flex-direction: column;
+    gap: 8px;
+  }
+  .home-header-inner {
+    gap: 8px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-title-unit,
+  .trip-card {
+    animation-name: home-title-fade;
+  }
+  .home-title-underline path,
+  .home-sample-reveal {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
 }

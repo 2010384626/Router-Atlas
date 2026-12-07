@@ -1,8 +1,10 @@
 import type { LatLng } from "@route-atlas/core"
-import { mercatorProject, mercatorUnproject } from "@route-atlas/core/geo"
+import { mercatorDeltaX, mercatorProject, mercatorUnproject } from "@route-atlas/core/geo"
 import { cubicBezier } from "motion"
 import { dur, ease } from "@/lib/motion"
 import { createMarkerEl, prefersReducedMotion, updateMarkerEl } from "../markerDom"
+import { samePaths, sameRoutes } from "../routeEquality"
+import { screenPath } from "./screenPath"
 import type {
   MapAdapter,
   MapDebugState,
@@ -48,6 +50,8 @@ export class MockMapAdapter implements MapAdapter {
   private markerLayer: HTMLDivElement | null = null
   private markerElements = new Map<string, HTMLElement>()
   private routeElements = new Map<string, SVGGElement>()
+  private renderedRoutes = new Map<string, { route: RouteSpec; view: string; progress?: number }>()
+  private projectedPaths = new WeakMap<LatLng[], Pixel[]>()
   private markers: MarkerSpec[] = []
   private routes: RouteSpec[] = []
   private center: LatLng = { lat: 0, lng: 0 }
@@ -139,6 +143,10 @@ export class MockMapAdapter implements MapAdapter {
     this.markerLayer = null
     this.markerElements.clear()
     this.routeElements.clear()
+    this.renderedRoutes.clear()
+    this.projectedPaths = new WeakMap()
+    this.routes = []
+    this.markers = []
     this.events.clear()
     if (this.debug && window.__raMap === this.debug) Reflect.deleteProperty(window, "__raMap")
     this.debug = null
@@ -245,25 +253,22 @@ export class MockMapAdapter implements MapAdapter {
       this.reveal &&
       !routes.some(
         (route) =>
-          route.id === this.reveal?.route.id &&
-          JSON.stringify(route.paths) === JSON.stringify(this.reveal.route.paths),
+          route.id === this.reveal?.route.id && samePaths(route.paths, this.reveal.route.paths),
       )
     )
       this.cancelReveal()
     const changedRoads = routes.filter(
       (route) =>
         (route.kind === "road" || route.kind === "mock") &&
-        !this.routes.some(
-          (old) => old.id === route.id && JSON.stringify(old.paths) === JSON.stringify(route.paths),
-        ),
+        !this.routes.some((old) => old.id === route.id && samePaths(old.paths, route.paths)),
     )
-    this.routes = structuredClone(routes)
+    this.routes = routes
     const revealRoute = routes.findLast(
       (route) => route.dayId === options.revealLastSegment && route.kind !== "connector",
     )
     if (revealRoute?.paths.length && !prefersReducedMotion()) {
       this.cancelReveal()
-      const reveal = { route: structuredClone(revealRoute), progress: 0 }
+      const reveal = { route: revealRoute, progress: 0 }
       this.reveal = reveal
       const start = performance.now()
       const frame = (now: number) => {
@@ -295,7 +300,7 @@ export class MockMapAdapter implements MapAdapter {
   animateRoutesTo(routes: RouteSpec[], { duration }: { duration: number }): Promise<void> {
     this.cancelRouteAnimation()
     this.cancelReveal()
-    const to = structuredClone(routes)
+    const to = routes
     if (!this.root || duration <= 0 || prefersReducedMotion()) {
       this.routes = to
       this.renderRoutes()
@@ -377,12 +382,18 @@ export class MockMapAdapter implements MapAdapter {
   private renderRoutes() {
     if (!this.svg) return
     const ids = new Set(this.routes.map((route) => route.id))
+    const origin = mercatorProject(this.center)
+    const area = visibleArea(this.viewport)
+    const scale = 256 * 2 ** this.zoom
+    const view = `${origin.x}/${origin.y}/${scale}/${area.x}/${area.y}/${this.viewport.width}/${this.viewport.height}`
     for (const [id, el] of this.routeElements) {
       if (!ids.has(id)) {
         el.remove()
         this.routeElements.delete(id)
+        this.renderedRoutes.delete(id)
       }
     }
+    let preceding: SVGGElement | null = null
     for (const route of [...this.routes].sort(
       (a, b) => Number(Boolean(b.dimmed)) - Number(Boolean(a.dimmed)),
     )) {
@@ -396,14 +407,39 @@ export class MockMapAdapter implements MapAdapter {
       }
       const [edge, fill, arrows] = Array.from(group.children)
       const revealing = this.reveal?.route.id === route.id ? this.reveal : null
+      // Preserve stack order without moving unchanged nodes or rebuilding their SVG strings.
+      const next: Element | null = preceding
+        ? preceding.nextElementSibling
+        : this.svg.firstElementChild
+      if (next !== group) this.svg.insertBefore(group, next)
+      preceding = group
+      const rendered = this.renderedRoutes.get(route.id)
+      if (
+        rendered?.view === view &&
+        rendered.progress === revealing?.progress &&
+        sameRoutes([route], [rendered.route])
+      )
+        continue
+      this.renderedRoutes.set(route.id, { route, view, progress: revealing?.progress })
       const paths = revealing
         ? route.paths.map((path, index) =>
             index === route.paths.length - 1 ? tracePath(path, revealing.progress) : path,
           )
         : route.paths
-      const points = paths.map((path) =>
-        path.map((point) => projectPoint(point, this.center, this.zoom, this.viewport)),
-      )
+      const points = paths.map((path) => {
+        let projected = this.projectedPaths.get(path)
+        if (!projected) {
+          projected = path.map(mercatorProject)
+          this.projectedPaths.set(path, projected)
+        }
+        return screenPath(
+          projected.map((point) => ({
+            x: area.x + mercatorDeltaX(origin.x, point.x) * scale,
+            y: area.y + (point.y - origin.y) * scale,
+          })),
+          0.25 / Math.max(1, window.devicePixelRatio),
+        )
+      })
       const d = points
         .map((path) =>
           path
@@ -411,7 +447,6 @@ export class MockMapAdapter implements MapAdapter {
             .join(" "),
         )
         .join(" ")
-      this.svg.append(group)
       group.dataset.kind = route.kind
       group.dataset.dayId = route.dayId
       const connector = route.kind === "connector"

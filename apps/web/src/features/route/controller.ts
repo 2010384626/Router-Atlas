@@ -7,6 +7,7 @@ import {
 } from "@route-atlas/core"
 import type { QueryClient, QueryKey } from "@tanstack/react-query"
 import { api } from "@/lib/api"
+import { prunePathCache } from "./cacheBudget"
 import {
   type DayRoutesState,
   dayFingerprint,
@@ -20,11 +21,12 @@ import {
   type PathCacheEntry,
   pathExpiresAt,
   pathKey,
-  pathTtl,
   type RouteUi,
   routeTarget,
   samePoint,
 } from "./model"
+
+import { shareDayRoute } from "./sharing"
 
 export type PathTransport = (
   mode: TravelMode,
@@ -53,6 +55,8 @@ export class DayRoutesController {
   private requestKey: QueryKey | undefined
   private loadingFingerprint: string | null = null
   private version = 0
+  private writingCache = false
+  private previousDays: DayRoutesState["days"] = {}
   private listeners = new Set<() => void>()
   private unsubscribeCache: (() => void) | undefined
 
@@ -69,7 +73,7 @@ export class DayRoutesController {
     if (!this.unsubscribeCache)
       this.unsubscribeCache = this.client.getQueryCache().subscribe((event) => {
         if (
-          event.type === "updated" &&
+          (event.type === "updated" || event.type === "removed") &&
           ["route-path", "route-path-quota"].includes(String(event.query.queryKey[0]))
         )
           this.emit()
@@ -84,6 +88,7 @@ export class DayRoutesController {
   }
   getVersion = () => this.version
   private emit() {
+    if (this.writingCache) return
     this.version++
     for (const listener of this.listeners) listener()
   }
@@ -105,6 +110,7 @@ export class DayRoutesController {
     this.unsubscribeCache = undefined
     this.identity = ""
     this.context = null
+    this.previousDays = {}
   }
 
   update(tripId: string, snapshot: TripSnapshot, ui: RouteUi, online: boolean) {
@@ -121,6 +127,7 @@ export class DayRoutesController {
     if (identity === this.identity) return
     this.identity = identity
     this.cancel()
+    if (!blocked) prunePathCache(this.client, target)
     if (target && target.stops.length > 1 && online && !blocked && !cancelledDrag)
       this.schedule(target, fingerprint)
     this.emit()
@@ -208,6 +215,7 @@ export class DayRoutesController {
       })
       if (!this.isCurrent(fingerprint, generation)) return
       const now = Date.now()
+      this.writingCache = true
       for (const [index, leg] of result.legs.entries()) {
         const from = day.stops[index]
         const to = day.stops[index + 1]
@@ -223,10 +231,8 @@ export class DayRoutesController {
           if (leg.reason === "quota")
             this.client.setQueryData(quotaKey(day.mode), nextQuotaDay(now))
         } else {
-          this.client.setQueryDefaults(key, {
-            gcTime: 24 * 60 * 60_000,
-            staleTime: Math.max(0, Math.min(leg.expiresAt - now, pathTtl(day.mode))),
-          })
+          // Freshness is checked from expiresAt in the model. Do not retain a separate
+          // defaults-map entry forever for every directed pair ever visited.
           this.client.setQueryData<PathCacheEntry>(key, { leg })
         }
       }
@@ -238,6 +244,7 @@ export class DayRoutesController {
     } catch {
       if (!this.isCurrent(fingerprint, generation)) return
       const now = Date.now()
+      this.writingCache = true
       for (const [index, to] of day.stops.slice(1).entries()) {
         const from = day.stops[index] ?? to
         const key = pathKey(day.mode, from, to)
@@ -252,6 +259,8 @@ export class DayRoutesController {
       }
     } finally {
       if (this.isCurrent(fingerprint, generation)) {
+        prunePathCache(this.client, day)
+        this.writingCache = false
         this.requestKey = undefined
         this.loadingFingerprint = null
         this.emit()
@@ -319,6 +328,9 @@ export class DayRoutesController {
         ]
       }),
     )
+    for (const [id, day] of Object.entries(days))
+      days[id] = shareDayRoute(this.previousDays[id], day)
+    this.previousDays = days
     return {
       days,
       targetDayId: target?.id ?? null,

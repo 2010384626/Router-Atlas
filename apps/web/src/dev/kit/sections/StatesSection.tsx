@@ -1,6 +1,8 @@
 import { useTranslation } from "react-i18next"
 import { demoTrip } from "@/dev/fixtures/demoTrip"
 import { MapLoadError } from "@/features/map/MapLoadError"
+import { RouteStatus } from "@/features/route/RouteStatus"
+import type { DayRouteState } from "@/features/route/types"
 import { PanelFooter } from "@/features/trip/PanelFooter"
 import { PanelHeader } from "@/features/trip/PanelHeader"
 import { PanelWash } from "@/features/trip/PanelScrollArea"
@@ -35,6 +37,14 @@ export function StatesSection() {
         </ScaledFrame>
       </div>
 
+      <div data-testid="kit-route-states" className="grid gap-4 md:grid-cols-2">
+        {routeStates.map((route) => (
+          <div key={route.dayId} className="rounded-md border border-line bg-surface p-4">
+            <RouteStatus route={route} onRetry={noop} />
+          </div>
+        ))}
+      </div>
+
       <div className="grid gap-4 md:grid-cols-2">
         <KitPanelCard label={t("devkit.statesKit.offline")}>
           <PanelWash />
@@ -51,3 +61,33 @@ export function StatesSection() {
 }
 
 const noop = () => {}
+
+const routeStates: DayRouteState[] = [
+  { status: "loading", loading: true },
+  { status: "preview", preview: true },
+  { status: "partial", hasRoad: true, reasons: ["upstream"] },
+  { status: "schematic", reasons: ["quota"], canRetry: false },
+  { status: "schematic", reasons: ["no_route"] },
+  { status: "stale", stale: true, hasRoad: true },
+  { status: "schematic", offline: true, canRetry: false },
+  { status: "road", hasRoad: true, hasConnectors: true },
+  { status: "mock", hasMock: true },
+].map((patch, index) => ({
+  dayId: `kit-route-${index}`,
+  mode: "driving",
+  fingerprint: "",
+  stops: [],
+  legs: [],
+  total: { distanceM: 0, durationS: 0, estimate: false },
+  preview: false,
+  loading: false,
+  offline: false,
+  stale: false,
+  hasRoad: false,
+  hasMock: false,
+  hasConnectors: false,
+  reasons: [],
+  canRetry: true,
+  retryAt: 0,
+  ...patch,
+})) as DayRouteState[]

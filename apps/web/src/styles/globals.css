@@ -190,6 +190,14 @@ html.theme-transition *::after {
   background-image: var(--aurora);
 }
 
+/* No map is visible under a settled full-height sheet; don't cover its top bar with the legend. */
+[data-testid="editor-shell"][data-layout="mobile"]:has(
+    [data-testid="mobile-drawer"][data-snap="full"]:not([data-moving])
+  )
+  [data-testid="route-legend"] {
+  visibility: hidden;
+}
+
 /* 单行省略 */
 @utility ellipsis {
   min-width: 0;

@@ -70,6 +70,7 @@ export function ItineraryList({
       activateStop: (stopId, groupId) => {
         const ui = useTripUi.getState()
         ui.toggleExpanded(stopId)
+        if (ui.drawerSnap === "full") ui.setDrawerSnap("half")
         if (groupId && groupId !== POOL) ui.setActiveDay(groupId)
       },
       toggleCollapse: (groupId) => useTripUi.getState().toggleCollapsed(groupId),

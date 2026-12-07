@@ -1,5 +1,7 @@
+import { Menu } from "@base-ui/react/menu"
 import { Ellipsis, House, Languages, Share, Smartphone, SunMoon } from "lucide-react"
-import type { ReactNode } from "react"
+import { motion, useReducedMotion } from "motion/react"
+import { type ReactNode, useId } from "react"
 import { useTranslation } from "react-i18next"
 import { useNavigate } from "react-router"
 import { AvatarGroup, type AvatarGroupUser } from "@/components/ui/avatar"
@@ -8,14 +10,12 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  type DropdownMenuItemProps,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { IconButton } from "@/components/ui/icon-button"
-import { LanguageToggle } from "@/components/ui/language-toggle"
-import { SegmentedControl } from "@/components/ui/segmented-control"
-import { setLang, useLang } from "@/lib/i18n"
+import { type Lang, setLang, useLang } from "@/lib/i18n"
+import { spring } from "@/lib/motion"
 import { type Theme, useTheme, useThemeStore } from "@/lib/theme"
 import { cn } from "@/lib/utils"
 
@@ -170,41 +170,61 @@ export function MobileMoreMenu({
   )
 }
 
-/**
- * 菜单里带分段控件的一行：左边是名称，右边是控件。
- * 整行是一个菜单项：键盘高亮后回车 / 空格在两个值之间切换；鼠标可以直接点控件的某一段。
- * 点在控件上时只由控件处理，整行不再切换一次（否则会抵消）。菜单保持打开，方便看到切换结果。
- */
-function SwitchMenuRow({
+/** Segmented appearance, native menu-radio semantics: a single roving-focus owner. */
+function MenuSetting<T extends string>({
   label,
   icon,
-  onToggle,
-  control,
-  ...props
-}: Omit<DropdownMenuItemProps, "onClick" | "closeOnClick" | "children"> & {
+  value,
+  onChange,
+  options,
+  testId,
+}: {
   label: string
   icon: ReactNode
-  onToggle: () => void
-  control: ReactNode
+  value: T
+  onChange: (value: T) => void
+  options: { value: T; label: string; testId: string; lang?: string }[]
+  testId: string
 }) {
+  const layoutId = useId()
+  const reduced = useReducedMotion()
   return (
-    <DropdownMenuItem
-      icon={icon}
-      label={label}
-      closeOnClick={false}
-      onClick={(event) => {
-        if (event.target instanceof Element && event.target.closest("[data-row-control]")) return
-        onToggle()
-      }}
-      {...props}
+    <Menu.RadioGroup
+      value={value}
+      onValueChange={(next) => onChange(next as T)}
+      aria-label={label}
+      data-testid={testId}
+      className="flex min-h-11 items-center justify-between gap-4 px-3 py-1"
     >
-      <span className="flex items-center justify-between gap-4">
-        <span>{label}</span>
-        <span data-row-control="" className="flex">
-          {control}
+      <Menu.GroupLabel className="flex items-center gap-2 text-label text-ink-2">
+        <span aria-hidden="true" className="[&_svg]:size-4">
+          {icon}
         </span>
-      </span>
-    </DropdownMenuItem>
+        {label}
+      </Menu.GroupLabel>
+      <div className="flex shrink-0 rounded-full bg-surface-sunken p-[3px]">
+        {options.map((option) => (
+          <Menu.RadioItem
+            key={option.value}
+            value={option.value}
+            closeOnClick={false}
+            data-testid={option.testId}
+            lang={option.lang}
+            className="relative flex min-h-7 min-w-8 items-center justify-center rounded-full px-3 text-label text-ink-3 data-checked:text-ink data-highlighted:outline-2 data-highlighted:outline-focus max-md:min-h-11 max-md:min-w-11"
+          >
+            {value === option.value && (
+              <motion.span
+                layoutId={reduced ? undefined : layoutId}
+                transition={spring.snappy}
+                aria-hidden="true"
+                className="absolute inset-0 rounded-full bg-seg-on shadow-(--shadow-seg)"
+              />
+            )}
+            <span className="relative">{option.label}</span>
+          </Menu.RadioItem>
+        ))}
+      </div>
+    </Menu.RadioGroup>
   )
 }
 
@@ -212,12 +232,21 @@ function LanguageMenuRow() {
   const { t } = useTranslation()
   const lang = useLang()
   return (
-    <SwitchMenuRow
-      data-testid="menu-language"
+    <MenuSetting<Lang>
+      testId="menu-language"
       icon={<Languages />}
       label={t("common.language")}
-      onToggle={() => setLang(lang === "en" ? "zh-CN" : "en")}
-      control={<LanguageToggle />}
+      value={lang}
+      onChange={setLang}
+      options={[
+        {
+          value: "zh-CN",
+          label: t("common.langNames.zhCN"),
+          lang: "zh-CN",
+          testId: "lang-option-zh-CN",
+        },
+        { value: "en", label: t("common.langNames.en"), lang: "en", testId: "lang-option-en" },
+      ]}
     />
   )
 }
@@ -227,24 +256,16 @@ function ThemeMenuRow() {
   const theme = useTheme()
   const setTheme = useThemeStore((s) => s.setTheme)
   return (
-    <SwitchMenuRow
-      data-testid="menu-theme"
+    <MenuSetting<Theme>
+      testId="menu-theme"
       icon={<SunMoon />}
       label={t("map.theme")}
-      onToggle={() => setTheme(theme === "dark" ? "light" : "dark")}
-      control={
-        <SegmentedControl<Theme>
-          size="sm"
-          value={theme}
-          onValueChange={setTheme}
-          aria-label={t("map.theme")}
-          data-testid="theme-segmented"
-          options={[
-            { value: "light", label: t("common.theme.day"), testId: "theme-option-light" },
-            { value: "dark", label: t("common.theme.night"), testId: "theme-option-dark" },
-          ]}
-        />
-      }
+      value={theme}
+      onChange={setTheme}
+      options={[
+        { value: "light", label: t("common.theme.day"), testId: "theme-option-light" },
+        { value: "dark", label: t("common.theme.night"), testId: "theme-option-dark" },
+      ]}
     />
   )
 }

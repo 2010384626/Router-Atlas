@@ -1,9 +1,10 @@
 import { dur } from "@/lib/motion"
 import type { MapAdapter, RouteSpec } from "./adapters/types"
+import { sameRoutes } from "./routeEquality"
 
 /** Keep hover, camera and status renders from cancelling a 700ms order preview. */
 export class RoutePresentation {
-  private signature = ""
+  private routes: RouteSpec[] = []
   private preview: object | null = null
   private startedAt = 0
 
@@ -21,10 +22,9 @@ export class RoutePresentation {
       reduced: boolean
     },
   ) {
-    const signature = JSON.stringify(routes)
     const newPreview = options.preview !== this.preview
-    if (!newPreview && signature === this.signature) return
-    this.signature = signature
+    if (!newPreview && sameRoutes(routes, this.routes)) return
+    this.routes = routes
     this.preview = options.preview
     if (options.preview && !options.reduced) {
       if (newPreview) {

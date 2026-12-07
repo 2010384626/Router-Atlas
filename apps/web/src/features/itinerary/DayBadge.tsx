@@ -29,7 +29,7 @@ export function DayBadge(props: DayBadgeProps) {
       data-testid="day-badge"
       data-day={props.pool ? undefined : props.color}
       className={cn(
-        "inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded-full px-2.5 text-caption",
+        "inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded-full px-2.5 text-caption transition-colors duration-200 ease-ra motion-reduce:transition-none",
         props.pool ? "bg-surface-sunken font-semibold text-ink-2" : "bg-day font-bold text-day-on",
         props.className,
       )}
