@@ -1,4 +1,4 @@
-import type { TripRole } from "@route-atlas/core"
+import { type TripRole, TripRoleSchema } from "@route-atlas/core"
 import type { Context } from "hono"
 import { getCookie, setCookie } from "hono/cookie"
 import { jwtVerify, SignJWT } from "jose"
@@ -54,6 +54,34 @@ export class SessionManager {
       secure: this.env.NODE_ENV === "production",
       maxAge: SESSION_SECONDS,
     })
+  }
+
+  /** WS tickets are not HTTP sessions; a valid ticket is still subject to current DB membership. */
+  async readWsToken(
+    token: string,
+  ): Promise<{ uid: string; tripId: string; role: TripRole } | null> {
+    try {
+      const { payload } = await jwtVerify(token, this.key, {
+        algorithms: ["HS256"],
+        issuer: ISSUER,
+        audience: COLLAB_AUDIENCE,
+        currentDate: new Date(this.now()),
+        requiredClaims: ["uid", "tripId", "role", "exp", "iat"],
+      })
+      const role = TripRoleSchema.safeParse(payload.role)
+      if (
+        typeof payload.uid !== "string" ||
+        !payload.uid ||
+        typeof payload.tripId !== "string" ||
+        !payload.tripId ||
+        !role.success
+      ) {
+        return null
+      }
+      return { uid: payload.uid, tripId: payload.tripId, role: role.data }
+    } catch {
+      return null
+    }
   }
 
   async wsToken(uid: string, tripId: string, role: TripRole): Promise<string> {

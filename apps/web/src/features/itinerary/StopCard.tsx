@@ -161,6 +161,7 @@ export const StopCard = memo(function StopCard({
       data-expanded={expanded || undefined}
       data-lifted={lifted || undefined}
       data-dragging={placeholder || undefined}
+      data-peer-dragging={Boolean(draggingBy) || undefined}
       style={lifted ? LIFT_TRANSITION : undefined}
       className={cn(
         "group/stop relative rounded-md",
@@ -209,7 +210,7 @@ export const StopCard = memo(function StopCard({
           )}
           <StopIndexBadge n={index} pool={pool} selected={selected && !lifted} locked={locked} />
           <div className="ml-3 flex min-w-0 flex-1 items-center gap-1.5">
-            {renaming ? (
+            {renaming && !readOnly ? (
               <InlineTextInput
                 initial={stop.name}
                 maxLength={LIMITS.stopNameMax}

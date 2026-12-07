@@ -2,7 +2,6 @@ import type { CreateTripResponse, TripDetail, TripListItem } from "@route-atlas/
 import { useQuery } from "@tanstack/react-query"
 import { api } from "@/lib/api"
 import { queryClient } from "@/lib/query"
-import { copyLocalTrip } from "./localTrips"
 
 export function useTrips() {
   return useQuery({
@@ -26,7 +25,6 @@ export async function renameTrip(id: string, title: string) {
 
 export async function duplicateTrip(id: string) {
   const result = await api<CreateTripResponse>(`/trips/${id}/duplicate`, { method: "POST" })
-  await copyLocalTrip(id, result.id)
   await queryClient.invalidateQueries({ queryKey: ["trips"] })
   return result.id
 }

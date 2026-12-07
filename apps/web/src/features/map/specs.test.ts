@@ -94,6 +94,34 @@ describe("snapshot map specs", () => {
     doc.destroy()
   })
 
+  it("adds peer colour, accessible selection/drag labels to both day and pool markers", () => {
+    const { doc, a, b, pool } = fixture()
+    const peer = { name: "Peer", color: 4 }
+    const snapshot = toSnapshot(doc)
+    const specs = snapshotMapSpecs(snapshot, {
+      ...options,
+      peers: { selections: { [a]: peer, [pool]: peer }, dragging: { [pool]: peer } },
+      peerLabel: (name, dragging) => `${name}:${dragging ? "dragging" : "selected"}`,
+    })
+    expect(specs.markers.find((marker) => marker.id === a)).toMatchObject({
+      peerColor: "var(--peer-4)",
+      peerName: "Peer",
+      peerLabel: "Peer:selected",
+      peerDragging: false,
+    })
+    expect(specs.markers.find((marker) => marker.id === pool)).toMatchObject({
+      peerColor: "var(--peer-4)",
+      peerLabel: "Peer:dragging",
+      peerDragging: true,
+    })
+    expect(specs.markers.find((marker) => marker.id === b)?.peerColor).toBeUndefined()
+    expect(snapshotMapSpecs(snapshot, options).markers.every((marker) => !marker.peerColor)).toBe(
+      true,
+    )
+    expect(snapshot.stopCount).toBe(3)
+    doc.destroy()
+  })
+
   it("exposes hover and a separate preview marker without changing the snapshot", () => {
     const { doc, a } = fixture()
     const snapshot = toSnapshot(doc)

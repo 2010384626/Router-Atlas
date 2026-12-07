@@ -272,7 +272,7 @@ export const DaySection = memo(function DaySection({
                       groupId={day.id}
                       selected={stop.id === selectedStopId}
                       expanded={stop.id === expandedStopId}
-                      peer={peers?.selections?.[stop.id]}
+                      peer={peers?.dragging?.[stop.id] ?? peers?.selections?.[stop.id]}
                       draggingBy={peers?.dragging?.[stop.id]}
                       readOnly={readOnly}
                       first={i === 0}

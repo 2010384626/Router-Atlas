@@ -1,5 +1,6 @@
 import { createBrowserRouter, type RouteObject } from "react-router"
 import { RouterProvider } from "react-router/dom"
+import { LinkEntryPage } from "@/features/collab/LinkEntryPage"
 import { HomeRoute } from "./routes/home"
 import { NotFoundRoute } from "./routes/not-found"
 import { TripRoute } from "./routes/trip"
@@ -26,6 +27,8 @@ function RouteFallback() {
 const router = createBrowserRouter([
   { path: "/", Component: HomeRoute },
   { path: "/trip/:tripId", Component: TripRoute },
+  { path: "/join/:token", element: <LinkEntryPage kind="join" /> },
+  { path: "/transfer/:token", element: <LinkEntryPage kind="transfer" /> },
   ...devRoutes,
   { path: "*", Component: NotFoundRoute },
 ])

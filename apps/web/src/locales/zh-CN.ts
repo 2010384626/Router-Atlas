@@ -219,6 +219,18 @@ export const zhCN = {
     myName: "我的昵称",
     resetLinks: "重置链接",
     resetWarning: "之前发出去的链接将失效",
+    permission: "链接权限",
+    link: "链接",
+    qrCode: "扫描二维码打开链接",
+    qrFailed: "二维码生成失败，可以复制链接",
+    copyFailed: "没能自动复制，链接已选中，可以手动复制",
+    joining: "正在加入行程…",
+    joinFailed: "无法加入行程",
+    transferring: "正在接管身份…",
+    transferFailed: "无法接管身份",
+    transferDescription: "用手机扫码，在同一个身份下继续查看和编辑行程。",
+    transferWarning: "链接 5 分钟内有效，只能使用一次。它能接管你的身份，不要发给其他人。",
+    transferExpired: "链接已过期，重新生成后再扫码",
   },
 
   go: {

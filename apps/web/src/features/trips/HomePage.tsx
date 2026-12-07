@@ -1,6 +1,6 @@
 import { LIMITS, type TripListItem } from "@route-atlas/core"
 import { useMutation } from "@tanstack/react-query"
-import { Plus } from "lucide-react"
+import { Ellipsis, Plus, Smartphone } from "lucide-react"
 import { useEffect, useId, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useNavigate } from "react-router"
@@ -13,11 +13,19 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { IconButton } from "@/components/ui/icon-button"
 import { Input } from "@/components/ui/input"
 import { LanguageToggle } from "@/components/ui/language-toggle"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ThemeToggle } from "@/components/ui/theme-toggle"
 import { notify } from "@/components/ui/toaster"
+import { TransferDialog } from "@/features/collab/TransferDialog"
 import { api, errorCode } from "@/lib/api"
 import { useLang } from "@/lib/i18n"
 import { queryClient } from "@/lib/query"
@@ -34,6 +42,7 @@ export function HomePage() {
   const navigate = useNavigate()
   const trips = useTrips()
   const [creating, setCreating] = useState(false)
+  const [transferring, setTransferring] = useState(false)
   const [scrolled, setScrolled] = useState(false)
   useEffect(() => {
     const update = () => setScrolled(window.scrollY > 0)
@@ -63,6 +72,37 @@ export function HomePage() {
             </span>
           </div>
           <div className="flex shrink-0 items-center gap-2">
+            {hasTrips && (
+              <>
+                <Button
+                  variant="text"
+                  className="max-md:hidden"
+                  data-testid="home-continue-on-phone"
+                  onClick={() => setTransferring(true)}
+                >
+                  <Smartphone />
+                  {t("common.continueOnPhone")}
+                </Button>
+                <div className="md:hidden">
+                  <DropdownMenu>
+                    <DropdownMenuTrigger
+                      render={<IconButton label={t("a11y.moreActions")} data-testid="home-more" />}
+                    >
+                      <Ellipsis />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem
+                        icon={<Smartphone />}
+                        data-testid="home-menu-continue-on-phone"
+                        onClick={() => setTransferring(true)}
+                      >
+                        {t("common.continueOnPhone")}
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+              </>
+            )}
             <LanguageToggle />
             <ThemeToggle />
             {hasTrips && (
@@ -157,6 +197,7 @@ export function HomePage() {
         )}
       </main>
       <NewTripDialog open={creating} onOpenChange={setCreating} />
+      <TransferDialog open={transferring} onOpenChange={setTransferring} />
       <Dialog
         open={!!action}
         onOpenChange={(open) => {

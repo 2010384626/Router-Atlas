@@ -56,6 +56,7 @@ export function updateMarkerEl(el: HTMLElement, spec: MarkerSpec): void {
   el.dataset.dimmed = String(Boolean(spec.dimmed))
   el.dataset.hovered = String(Boolean(spec.hovered))
   el.dataset.peer = String(Boolean(spec.peerColor))
+  el.dataset.peerDragging = String(Boolean(spec.peerDragging))
   el.dataset.doubleDigit = String((spec.label?.length ?? 0) > 1)
   if (spec.dayId) el.dataset.dayId = spec.dayId
   else delete el.dataset.dayId
@@ -65,7 +66,8 @@ export function updateMarkerEl(el: HTMLElement, spec: MarkerSpec): void {
   el.style.setProperty("--marker-peer", spec.peerColor ?? "transparent")
   const button = el.querySelector<HTMLButtonElement>(".ra-marker-button")
   if (button) {
-    button.setAttribute("aria-label", spec.name ?? spec.label ?? spec.id)
+    const name = spec.name ?? spec.label ?? spec.id
+    button.setAttribute("aria-label", spec.peerLabel ? `${name} · ${spec.peerLabel}` : name)
     button.setAttribute("aria-pressed", String(Boolean(spec.selected)))
     button.tabIndex = spec.kind === "preview" ? -1 : 0
   }
@@ -100,6 +102,8 @@ export function updateMarkerEl(el: HTMLElement, spec: MarkerSpec): void {
     tag.hidden = !spec.dayTag || !spec.dayId
     tag.dataset.dayId = spec.dayId ?? ""
   }
+  const peer = el.querySelector<HTMLElement>(".ra-marker-peer")
+  if (peer) peer.title = spec.peerName ?? ""
   const name = el.querySelector<HTMLElement>(".ra-marker-name")
   if (name)
     name.textContent = Array.from(spec.name ?? "")

@@ -5,7 +5,6 @@ import {
   PatchTripBodySchema,
   type TripRole,
   toSnapshot,
-  updateMeta,
 } from "@route-atlas/core"
 import { and, desc, eq, isNull, or } from "drizzle-orm"
 import { Hono } from "hono"
@@ -13,6 +12,7 @@ import { nanoid } from "nanoid"
 import * as Y from "yjs"
 import type { SessionManager } from "../auth/session"
 import type { AppEnv } from "../auth/types"
+import type { CollaborationServer } from "../collab/hocuspocus"
 import type { ServerDatabase } from "../db/client"
 import { tripDocs, tripMembers, trips } from "../db/schema"
 import type { ServerEnv } from "../env"
@@ -24,11 +24,18 @@ interface TripDependencies {
   env: ServerEnv
   sessions: SessionManager
   now: () => number
+  collab: CollaborationServer
 }
 
 const rank: Record<TripRole, number> = { viewer: 0, editor: 1, owner: 2 }
 
-export function createTripRoutes({ database: { db }, env, sessions, now }: TripDependencies) {
+export function createTripRoutes({
+  database: { db },
+  env,
+  sessions,
+  now,
+  collab,
+}: TripDependencies) {
   const routes = new Hono<AppEnv>()
   function member(tripId: string, uid: string, ownerOnly = false) {
     const found = db
@@ -42,11 +49,6 @@ export function createTripRoutes({ database: { db }, env, sessions, now }: TripD
       throw new ApiError(403, "FORBIDDEN", "Only the owner can perform this action")
     }
     return found
-  }
-  function document(tripId: string) {
-    const stored = db.select().from(tripDocs).where(eq(tripDocs.tripId, tripId)).get()
-    if (!stored) throw notFound()
-    return stored
   }
   function inviteUrls(trip: typeof trips.$inferSelect) {
     return {
@@ -109,7 +111,8 @@ export function createTripRoutes({ database: { db }, env, sessions, now }: TripD
         .innerJoin(trips, eq(tripMembers.tripId, trips.id))
         .where(and(eq(tripMembers.userId, c.get("uid")), isNull(trips.deletedAt)))
         .orderBy(desc(tripMembers.lastOpenedAt), desc(trips.id))
-        .all(),
+        .all()
+        .map((trip) => ({ ...trip, ...collab.liveSummary(trip.id) })),
     ),
   )
 
@@ -129,16 +132,16 @@ export function createTripRoutes({ database: { db }, env, sessions, now }: TripD
     }
   })
 
-  routes.get("/trips/:id", (c) => {
+  routes.get("/trips/:id", async (c) => {
     const { trip, member: membership } = member(c.req.param("id"), c.get("uid"))
-    const stored = document(trip.id)
+    const stored = await collab.readDocument(trip.id, c.get("uid"))
     db.update(tripMembers)
       .set({ lastOpenedAt: now() })
       .where(and(eq(tripMembers.tripId, trip.id), eq(tripMembers.userId, c.get("uid"))))
       .run()
     return c.json({
       id: trip.id,
-      title: trip.title,
+      title: stored.title,
       role: membership.role,
       initialState: stored.state.toString("base64"),
       ...(membership.role === "viewer" ? {} : inviteUrls(trip)),
@@ -148,30 +151,14 @@ export function createTripRoutes({ database: { db }, env, sessions, now }: TripD
   routes.patch("/trips/:id", async (c) => {
     const { trip } = member(c.req.param("id"), c.get("uid"), true)
     const body = await readJson(c, PatchTripBodySchema)
-    const doc = new Y.Doc()
-    try {
-      Y.applyUpdate(doc, document(trip.id).state)
-      updateMeta(doc, { title: body.title })
-      const timestamp = now()
-      db.transaction((tx) => {
-        tx.update(trips)
-          .set({ title: body.title, updatedAt: timestamp })
-          .where(eq(trips.id, trip.id))
-          .run()
-        tx.update(tripDocs)
-          .set({ state: Buffer.from(Y.encodeStateAsUpdate(doc)), updatedAt: timestamp })
-          .where(eq(tripDocs.tripId, trip.id))
-          .run()
-      })
-      return c.json({ id: trip.id, title: body.title })
-    } finally {
-      doc.destroy()
-    }
+    await collab.rename(trip.id, c.get("uid"), body.title)
+    return c.json({ id: trip.id, title: body.title })
   })
 
   routes.delete("/trips/:id", (c) => {
     const { trip } = member(c.req.param("id"), c.get("uid"), true)
     db.update(trips).set({ deletedAt: now(), updatedAt: now() }).where(eq(trips.id, trip.id)).run()
+    collab.revoke(trip.id)
     return c.json({ ok: true })
   })
 
@@ -181,14 +168,17 @@ export function createTripRoutes({ database: { db }, env, sessions, now }: TripD
     db.delete(tripMembers)
       .where(and(eq(tripMembers.tripId, trip.id), eq(tripMembers.userId, c.get("uid"))))
       .run()
+    collab.revoke(trip.id, c.get("uid"))
     return c.json({ ok: true })
   })
 
-  routes.post("/trips/:id/duplicate", (c) => {
+  routes.post("/trips/:id/duplicate", async (c) => {
     const { trip } = member(c.req.param("id"), c.get("uid"))
+    const current = await collab.readDocument(trip.id, c.get("uid"))
+    member(trip.id, c.get("uid"))
     const doc = new Y.Doc()
     try {
-      Y.applyUpdate(doc, document(trip.id).state)
+      Y.applyUpdate(doc, current.state)
       doc.getMap("meta").set("createdAt", now())
       return c.json({ id: insertTrip(c.get("uid"), doc) }, 201)
     } finally {

@@ -54,9 +54,8 @@ export function TripCard({
         <div className="flex flex-col gap-2 p-4">
           <h2 className="ellipsis pe-8 text-heading text-ink">{trip.title}</h2>
           <p className="text-caption text-ink-2" data-testid="trip-card-info">
-            {trip.regionName} ·{" "}
-            {t("home.cardDays", { count: snapshot?.days.length ?? trip.dayCount })} ·{" "}
-            {t("home.cardPlaces", { count: snapshot?.stopCount ?? trip.stopCount })}
+            {trip.regionName} · {t("home.cardDays", { count: trip.dayCount })} ·{" "}
+            {t("home.cardPlaces", { count: trip.stopCount })}
           </p>
           <p className="text-caption text-ink-3">{formatRelativeTime(lang, trip.updatedAt)}</p>
           <div className="flex h-2 gap-1" aria-hidden="true">

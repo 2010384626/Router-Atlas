@@ -16,7 +16,7 @@ import {
   updateMeta,
   updateStop,
 } from "@route-atlas/core"
-import { useMemo } from "react"
+import { useMemo, useRef } from "react"
 import type * as Y from "yjs"
 import { notify } from "@/components/ui/toaster"
 import { i18n } from "@/lib/i18n"
@@ -45,6 +45,8 @@ export interface TripEditorActions extends TripActions {
 export interface UseTripActionsOptions {
   /** 新站点的 createdBy，默认 LOCAL_USER_ID */
   userId?: string
+  /** Guard even stale callbacks (e.g. a queued note save after permission changes). */
+  readOnly?: boolean
 }
 
 /**
@@ -61,18 +63,25 @@ export interface UseTripActionsOptions {
  */
 export function useTripActions(
   doc: Y.Doc,
-  { userId = LOCAL_USER_ID }: UseTripActionsOptions = {},
+  { userId = LOCAL_USER_ID, readOnly = false }: UseTripActionsOptions = {},
 ): TripEditorActions {
-  return useMemo(() => createTripActions(doc, userId), [doc, userId])
+  const canWrite = useRef(!readOnly)
+  canWrite.current = !readOnly
+  return useMemo(() => createTripActions(doc, userId, () => canWrite.current), [doc, userId])
 }
 
 /** useTripActions 的非 hook 版本（测试、以及以后在 React 之外调用） */
-export function createTripActions(doc: Y.Doc, userId: string = LOCAL_USER_ID): TripEditorActions {
+export function createTripActions(
+  doc: Y.Doc,
+  userId: string = LOCAL_USER_ID,
+  canWrite: () => boolean = () => true,
+): TripEditorActions {
   const undoManager = getUndoManager(doc)
   const ui = () => useTripUi.getState()
 
   /** 执行一个写操作。超出上限时提示并返回 null，否则返回 { value } */
   function run<T>(write: () => T): { value: T } | null {
+    if (doc.isDestroyed || !canWrite()) return null
     undoManager.stopCapturing()
     try {
       return { value: write() }
@@ -152,7 +161,8 @@ export function createTripActions(doc: Y.Doc, userId: string = LOCAL_USER_ID): T
       touchDay(stop.dayId)
       clearStopUi(stopId)
       const name = stop.name
-      if (captured.step) offerUndo(doc, captured.step, i18n.t("itinerary.deleted", { name }))
+      if (captured.step)
+        offerUndo(doc, captured.step, i18n.t("itinerary.deleted", { name }), canWrite)
     },
     moveStop(stopId, target) {
       const from = stopById(stopId)?.dayId
@@ -203,7 +213,7 @@ export function createTripActions(doc: Y.Doc, userId: string = LOCAL_USER_ID): T
             index < 0
               ? i18n.t("itinerary.addedToPool")
               : i18n.t("itinerary.added", { day: i18n.t("common.dayN", { n: index + 1 }) })
-          offerUndo(doc, step, text)
+          offerUndo(doc, step, text, canWrite)
         }
       }
       if (failure.limit) notifyTripLimit(failure.limit)
@@ -222,11 +232,11 @@ const UNDO_TOAST_MS = 8000
  * 撤销栈顶不再是这一步时（之后又有了新改动、已经用快捷键撤销了）或文档已关闭，
  * 提示里的"撤销"已经不对应它：直接收起提示，避免点下去撤掉的是别的改动。
  */
-function offerUndo(doc: Y.Doc, step: StackItem, text: string) {
+function offerUndo(doc: Y.Doc, step: StackItem, text: string, canWrite: () => boolean) {
   const undoManager = getUndoManager(doc)
   const isTop = () => undoManager.undoStack.at(-1) === step
   const toastId = notify.undo(text, () => {
-    if (isTop()) undoManager.undo()
+    if (!doc.isDestroyed && canWrite() && isTop()) undoManager.undo()
   })
 
   const events = ["stack-item-added", "stack-item-popped", "stack-cleared"] as const

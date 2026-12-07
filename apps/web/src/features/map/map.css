@@ -42,6 +42,9 @@
   pointer-events: none;
   transition: opacity 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
+.ra-marker[data-peer-dragging="true"] {
+  opacity: 0.5;
+}
 .ra-marker[data-dimmed="true"] {
   opacity: 0.35;
 }
@@ -217,6 +220,15 @@
   border: 2px solid var(--ink-3);
   background: var(--surface);
   box-shadow: var(--shadow-marker-half);
+}
+.ra-marker:where([data-kind="pool"])[data-peer="true"] .ra-marker-disc {
+  box-shadow:
+    0 0 0 2px var(--marker-peer),
+    var(--shadow-marker-half);
+}
+.ra-marker[data-kind="pool"][data-peer="true"] .ra-marker-peer {
+  top: 2px;
+  right: 2px;
 }
 .ra-marker:where([data-kind="pool"])[data-selected="true"] .ra-marker-disc {
   border-color: var(--on-brand);

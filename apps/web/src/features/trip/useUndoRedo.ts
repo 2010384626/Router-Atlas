@@ -1,5 +1,5 @@
 import { createUndoManager } from "@route-atlas/core"
-import { useCallback, useEffect, useEffectEvent, useSyncExternalStore } from "react"
+import { useCallback, useEffect, useEffectEvent, useRef, useSyncExternalStore } from "react"
 import type * as Y from "yjs"
 import { useTripUi } from "./uiStore"
 
@@ -39,14 +39,20 @@ export interface UndoRedo {
 export interface UseUndoRedoOptions {
   /** 是否注册全局快捷键（默认是）。同一页面只能有一处注册 */
   shortcuts?: boolean
+  readOnly?: boolean
 }
 
 /**
  * canUndo / canRedo 随撤销栈实时变化；undo / redo 引用稳定。
  * 默认注册全局快捷键：Ctrl/⌘+Z 撤销，Ctrl/⌘+Shift+Z 与 Ctrl+Y 重做（见 undoShortcutOf）。
  */
-export function useUndoRedo(doc: Y.Doc, { shortcuts = true }: UseUndoRedoOptions = {}): UndoRedo {
+export function useUndoRedo(
+  doc: Y.Doc,
+  { shortcuts = true, readOnly = false }: UseUndoRedoOptions = {},
+): UndoRedo {
   const manager = getUndoManager(doc)
+  const canWrite = useRef(!readOnly)
+  canWrite.current = !readOnly
 
   const subscribe = useCallback(
     (onChange: () => void) => {
@@ -64,11 +70,11 @@ export function useUndoRedo(doc: Y.Doc, { shortcuts = true }: UseUndoRedoOptions
   )
 
   const undo = useCallback(() => {
-    manager.undo()
-  }, [manager])
+    if (canWrite.current && !doc.isDestroyed) manager.undo()
+  }, [manager, doc])
   const redo = useCallback(() => {
-    manager.redo()
-  }, [manager])
+    if (canWrite.current && !doc.isDestroyed) manager.redo()
+  }, [manager, doc])
 
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
     const action = undoShortcutOf(event)
@@ -79,13 +85,18 @@ export function useUndoRedo(doc: Y.Doc, { shortcuts = true }: UseUndoRedoOptions
   })
 
   useEffect(() => {
-    if (!shortcuts) return
+    if (!shortcuts || readOnly) return
     const listener = (event: KeyboardEvent) => onKeyDown(event)
     window.addEventListener("keydown", listener)
     return () => window.removeEventListener("keydown", listener)
-  }, [shortcuts])
+  }, [shortcuts, readOnly])
 
-  return { canUndo: (flags & 1) !== 0, canRedo: (flags & 2) !== 0, undo, redo }
+  return {
+    canUndo: !readOnly && (flags & 1) !== 0,
+    canRedo: !readOnly && (flags & 2) !== 0,
+    undo,
+    redo,
+  }
 }
 
 type ShortcutEvent = Pick<

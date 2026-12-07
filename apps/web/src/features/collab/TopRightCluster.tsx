@@ -19,7 +19,13 @@ import { setLang, useLang } from "@/lib/i18n"
 import { type Theme, useTheme, useThemeStore } from "@/lib/theme"
 import { cn } from "@/lib/utils"
 
-export interface TopRightClusterProps {
+interface CollaborationActions {
+  canShare?: boolean
+  onShare?: () => void
+  onTransfer?: () => void
+}
+
+export interface TopRightClusterProps extends CollaborationActions {
   /** 在线的其他协作者（不含自己，DESIGN.md §4.6）；最多显示 4 个，其余合并为"+N" */
   peers: AvatarGroupUser[]
   className?: string
@@ -28,9 +34,15 @@ export interface TopRightClusterProps {
 /**
  * 桌面右上角的毛玻璃胶囊（DESIGN.md §3.1 / §4.6）：高 48px、内边距 6px（5px + 1px 描边），
  * 依次是协作者头像组、主按钮"分享"、更多（语言切换、在手机上继续、回到首页）。
- * M1 里"分享""在手机上继续"没有动作（M5 接分享对话框与身份转移）。定位由编辑器布局负责（距顶、右各 16px）。
+ * 分享与身份转移由调用方提供回调；陈列页可省略。定位由编辑器布局负责（距顶、右各 16px）。
  */
-export function TopRightCluster({ peers, className }: TopRightClusterProps) {
+export function TopRightCluster({
+  peers,
+  className,
+  canShare = true,
+  onShare,
+  onTransfer,
+}: TopRightClusterProps) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   return (
@@ -43,10 +55,17 @@ export function TopRightCluster({ peers, className }: TopRightClusterProps) {
     >
       {peers.length > 0 && <AvatarGroup users={peers} max={4} className="ps-1 pe-0.5" />}
       {/* 这个胶囊只在桌面布局出现：手机宽度下也保持 36px，不随 Button 长到 44px */}
-      <Button variant="primary" data-testid="share-button" className="max-md:h-9">
-        <Share aria-hidden="true" className="size-3.5" />
-        {t("share.button")}
-      </Button>
+      {canShare && (
+        <Button
+          variant="primary"
+          data-testid="share-button"
+          className="max-md:h-9"
+          onClick={onShare}
+        >
+          <Share aria-hidden="true" className="size-3.5" />
+          {t("share.button")}
+        </Button>
+      )}
       <DropdownMenu>
         <DropdownMenuTrigger
           render={
@@ -63,7 +82,11 @@ export function TopRightCluster({ peers, className }: TopRightClusterProps) {
         <DropdownMenuContent align="end" sideOffset={14} className="min-w-60">
           <LanguageMenuRow />
           <DropdownMenuSeparator />
-          <DropdownMenuItem icon={<Smartphone />} data-testid="menu-continue-on-phone">
+          <DropdownMenuItem
+            icon={<Smartphone />}
+            data-testid="menu-continue-on-phone"
+            onClick={onTransfer}
+          >
             {t("common.continueOnPhone")}
           </DropdownMenuItem>
           <DropdownMenuItem
@@ -83,7 +106,13 @@ export function TopRightCluster({ peers, className }: TopRightClusterProps) {
  * 手机顶栏右侧的"更多"（DESIGN.md §3.3）：44×44 毛玻璃圆形按钮。
  * 菜单：分享、主题（白天 / 黑夜）、语言、在手机上继续、回到首页。
  */
-export function MobileMoreMenu({ className }: { className?: string }) {
+export function MobileMoreMenu({
+  className,
+  canShare = true,
+  onShare,
+  onTransfer,
+  peers = [],
+}: CollaborationActions & { className?: string; peers?: AvatarGroupUser[] }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   return (
@@ -102,14 +131,31 @@ export function MobileMoreMenu({ className }: { className?: string }) {
         }
       />
       <DropdownMenuContent align="end" className="min-w-64">
-        <DropdownMenuItem icon={<Share />} data-testid="menu-share">
-          {t("share.button")}
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
+        {peers.length > 0 && (
+          <>
+            <div className="flex items-center justify-between gap-4 px-3 py-2">
+              <span className="text-label text-ink-2">{t("a11y.collaborators")}</span>
+              <AvatarGroup users={peers} max={4} />
+            </div>
+            <DropdownMenuSeparator />
+          </>
+        )}
+        {canShare && (
+          <>
+            <DropdownMenuItem icon={<Share />} data-testid="menu-share" onClick={onShare}>
+              {t("share.button")}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+          </>
+        )}
         <ThemeMenuRow />
         <LanguageMenuRow />
         <DropdownMenuSeparator />
-        <DropdownMenuItem icon={<Smartphone />} data-testid="menu-continue-on-phone">
+        <DropdownMenuItem
+          icon={<Smartphone />}
+          data-testid="menu-continue-on-phone"
+          onClick={onTransfer}
+        >
           {t("common.continueOnPhone")}
         </DropdownMenuItem>
         <DropdownMenuItem

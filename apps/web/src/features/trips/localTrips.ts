@@ -18,14 +18,3 @@ async function withLocalDoc<T>(id: string, visit: (doc: Y.Doc) => T | Promise<T>
 export function readLocalTrip(id: string) {
   return withLocalDoc(id, (doc) => (isTripDocEmpty(doc) ? null : toSnapshot(doc)))
 }
-
-/** M4 has no document upload. Copy the local source as well as the server's seed. */
-export async function copyLocalTrip(sourceId: string, targetId: string) {
-  const update = await withLocalDoc(sourceId, (doc) =>
-    isTripDocEmpty(doc) ? null : Y.encodeStateAsUpdate(doc),
-  )
-  if (update)
-    await withLocalDoc(targetId, (doc) => {
-      Y.applyUpdate(doc, update)
-    })
-}

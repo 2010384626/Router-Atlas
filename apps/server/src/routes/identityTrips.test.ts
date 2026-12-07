@@ -31,7 +31,8 @@ beforeEach(() => {
   app = createApp({ env, database, now: () => clock })
 })
 
-afterEach(() => {
+afterEach(async () => {
+  await app.collab.destroy()
   database.close()
   const target = resolve(directory)
   if (

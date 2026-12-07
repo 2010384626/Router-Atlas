@@ -109,7 +109,7 @@ export const PoolSection = memo(function PoolSection({
                 groupId={POOL}
                 selected={stop.id === selectedStopId}
                 expanded={stop.id === expandedStopId}
-                peer={peers?.selections?.[stop.id]}
+                peer={peers?.dragging?.[stop.id] ?? peers?.selections?.[stop.id]}
                 draggingBy={peers?.dragging?.[stop.id]}
                 readOnly={readOnly}
                 moveTargets={moveTargets}

@@ -2,6 +2,7 @@ import { type Place, POOL, type TripSnapshot } from "@route-atlas/core"
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { cssSpring } from "@/features/itinerary/springCss"
+import type { PeerMaps } from "@/features/itinerary/types"
 import { useTripUi } from "@/features/trip/uiStore"
 import { useTheme } from "@/lib/theme"
 import { createMapAdapter } from "./adapters"
@@ -14,6 +15,7 @@ import { allStops, snapshotMapSpecs } from "./specs"
 
 export interface MapCanvasProps {
   snapshot: TripSnapshot
+  peers?: PeerMaps
   preview?: Place | null
   onMapClick?: (event: MapEvents["click"]) => void
   onRevealStop?: () => void
@@ -22,6 +24,7 @@ export interface MapCanvasProps {
 
 export function MapCanvas({
   snapshot,
+  peers,
   preview,
   onMapClick,
   onRevealStop,
@@ -169,8 +172,10 @@ export function MapCanvas({
       hoveredStopId,
       dragPreview,
       preview,
+      peers,
       tone: dayTone,
       dayLabel: (n) => t("common.dayN", { n }),
+      peerLabel: (name, dragging) => t(dragging ? "a11y.draggedBy" : "a11y.selectedBy", { name }),
     })
     adapter.setMarkers(specs.markers)
     const previous = previousRoutes.current
@@ -213,6 +218,7 @@ export function MapCanvas({
     hoveredStopId,
     dragPreview,
     preview,
+    peers,
   ])
 
   useEffect(() => {

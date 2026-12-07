@@ -204,6 +204,19 @@ export const en: Messages = {
     myName: "My name",
     resetLinks: "Reset links",
     resetWarning: "Links you shared before will stop working",
+    permission: "Link permissions",
+    link: "Link",
+    qrCode: "Scan the QR code to open the link",
+    qrFailed: "Could not create the QR code. Copy the link instead.",
+    copyFailed: "Could not copy automatically. The link is selected for manual copying.",
+    joining: "Joining trip…",
+    joinFailed: "Could not join trip",
+    transferring: "Switching identity…",
+    transferFailed: "Could not switch identity",
+    transferDescription: "Scan with your phone to view and edit trips with the same identity.",
+    transferWarning:
+      "Valid for 5 minutes and one use only. This link grants access to your identity. Do not share it with others.",
+    transferExpired: "This link expired. Generate a new one to scan.",
   },
 
   go: {

@@ -1,21 +1,15 @@
-import {
-  type Me,
-  type Place,
-  POOL,
-  type TripDetail,
-  type TripSnapshot,
-  updateMeta,
-} from "@route-atlas/core"
+import { type Me, type Place, POOL, type TripDetail, type TripSnapshot } from "@route-atlas/core"
 import { useMutation } from "@tanstack/react-query"
 import { useCallback, useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useParams, useSearchParams } from "react-router"
 import type * as Y from "yjs"
-import type { AvatarGroupUser } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import { notify } from "@/components/ui/toaster"
-import { MobileMoreMenu, TopRightCluster } from "@/features/collab/TopRightCluster"
+import { TripCollaborationControls } from "@/features/collab/TripCollaborationControls"
+import { useCollaboration } from "@/features/collab/useCollaboration"
+import { usePresence } from "@/features/collab/usePresence"
 import { DayBadge, ItineraryList, MIN_STOPS_TO_OPTIMIZE } from "@/features/itinerary"
 import type { MapAdapter, MapEvents } from "@/features/map/adapters/types"
 import { MapCanvas } from "@/features/map/MapCanvas"
@@ -38,6 +32,7 @@ import { MobileTopBar } from "./MobileTopBar"
 import { PanelFooter } from "./PanelFooter"
 import { PanelHeader } from "./PanelHeader"
 import { ReadOnlyBanner } from "./ReadOnlyBanner"
+import { type SyncState, SyncStatus } from "./SyncStatus"
 import { TripLoading } from "./TripLoading"
 import { TripNotFound } from "./TripNotFound"
 import { type TripUiState, useTripUi } from "./uiStore"
@@ -46,15 +41,9 @@ import { useTripDoc } from "./useTripDoc"
 import { useTripSnapshot } from "./useTripSnapshot"
 import { useUndoRedo } from "./useUndoRedo"
 
-/** M4 uses the HTTP geo boundary; M5 connects collaboration and presence. */
-const NO_PEERS: AvatarGroupUser[] = []
 const geoClient: GeoClient = httpGeoClient
 
-/**
- * 行程编辑器页面（/trip/:tripId，PLAN.md §10.1）。
- * M4 validates membership before loading the local document. A server seed initializes
- * a new browser; existing IndexedDB edits remain local until M5 adds synchronization.
- */
+/** Validate membership before opening the locally cached, collaboratively synced document. */
 export function TripPage() {
   const { tripId = "" } = useParams()
   const detail = useTripDetail(tripId)
@@ -62,7 +51,10 @@ export function TripPage() {
   const { t } = useTranslation()
   const error = detail.error ?? me.error
   if (error instanceof ApiError && error.code === "NOT_FOUND") return <TripNotFound />
-  if (error)
+  if (
+    error &&
+    (!detail.data || !me.data || !(error instanceof ApiError) || error.code !== "NETWORK")
+  )
     return (
       <main
         className="wash flex min-h-dvh flex-col items-center justify-center gap-4 bg-bg px-4 text-center"
@@ -80,31 +72,34 @@ export function TripPage() {
       </main>
     )
   if (!detail.data || !me.data) return <TripLoading />
-  return <LocalTrip key={tripId} detail={detail.data} me={me.data} />
+  return <LocalTrip key={`${tripId}:${me.data.id}`} detail={detail.data} me={me.data} />
 }
 
 function LocalTrip({ detail, me }: { detail: TripDetail; me: Me }) {
-  const trip = useTripDoc(detail.id, { initialState: detail.initialState })
+  const trip = useTripDoc(detail.id, {
+    initialState: detail.initialState,
+    readOnly: detail.role === "viewer",
+  })
   if (trip.status === "loading") return <TripLoading />
   return <TripEditor doc={trip.doc} detail={detail} me={me} />
 }
 
 function TripEditor({ doc, detail, me }: { doc: Y.Doc; detail: TripDetail; me: Me }) {
   const snapshot = useTripSnapshot(doc)
-  const readOnly = detail.role === "viewer"
-  const actions = useTripActions(doc, { userId: me.id })
-  const history = useUndoRedo(doc, { shortcuts: !readOnly })
+  const collaboration = useCollaboration(detail.id, doc, detail.role === "viewer")
+  const readOnly = collaboration.readOnly
+  const presence = usePresence(collaboration.provider, me)
+  const actions = useTripActions(doc, { userId: me.id, readOnly })
+  const history = useUndoRedo(doc, { readOnly })
   usePruneTripUi(snapshot)
   const { t } = useTranslation()
   const [searchParams, setSearchParams] = useSearchParams()
   const titleMutation = useMutation({
     mutationFn: (title: string) => renameTrip(detail.id, title),
-    onSuccess: (_, title) => updateMeta(doc, { title }),
+    // PATCH updates the server's live document. Neither a late response nor stale REST
+    // metadata may overwrite a newer title that arrived through Yjs.
     onError: (error) => notify.message(t(`errors.${errorCode(error)}`)),
   })
-  useEffect(() => {
-    updateMeta(doc, { title: detail.title })
-  }, [doc, detail.title])
   useEffect(() => {
     queryClient.setQueryData(["local-trip", detail.id], snapshot)
   }, [snapshot, detail.id])
@@ -186,7 +181,8 @@ function TripEditor({ doc, detail, me }: { doc: Y.Doc; detail: TripDetail; me: M
           <>
             <MapCanvas
               snapshot={snapshot}
-              preview={picked?.place ?? preview}
+              peers={presence.peers}
+              preview={readOnly ? null : (picked?.place ?? preview)}
               onMapClick={onMapClick}
               onReady={setAdapter}
               onRevealStop={() => {
@@ -194,7 +190,7 @@ function TripEditor({ doc, detail, me }: { doc: Y.Doc; detail: TripDetail; me: M
                 closePick()
               }}
             />
-            {adapter && picked && (
+            {!readOnly && adapter && picked && (
               <MapPickLayer
                 adapter={adapter}
                 onClose={closePick}
@@ -212,16 +208,22 @@ function TripEditor({ doc, detail, me }: { doc: Y.Doc; detail: TripDetail; me: M
         panelHeader={
           <PanelHeader
             title={snapshot.meta.title}
-            // M5 replaces this local-save indicator with actual connection status.
-            syncState="synced"
-            canEditTitle={detail.role === "owner" && !titleMutation.isPending}
-            onTitleChange={(title) => titleMutation.mutate(title)}
+            syncState={collaboration.syncState}
+            canEditTitle={!readOnly && detail.role === "owner" && !titleMutation.isPending}
+            onTitleChange={(title) => {
+              if (!readOnly && detail.role === "owner") titleMutation.mutate(title)
+            }}
             showCollapse
           />
         }
         panelBody={
           <>
-            <ItineraryList snapshot={snapshot} actions={actions} readOnly={readOnly} />
+            <ItineraryList
+              snapshot={snapshot}
+              actions={actions}
+              readOnly={readOnly}
+              peers={presence.peers}
+            />
             {import.meta.env.DEV && !readOnly && (
               <DevSampleButton snapshot={snapshot} actions={actions} />
             )}
@@ -250,7 +252,14 @@ function TripEditor({ doc, detail, me }: { doc: Y.Doc; detail: TripDetail; me: M
             />
           )
         }
-        topRight={<TopRightCluster peers={NO_PEERS} />}
+        topRight={
+          <TripCollaborationControls
+            detail={detail}
+            me={me}
+            peers={presence.users}
+            variant="desktop"
+          />
+        }
         mapControls={<MapControls variant="desktop" {...controls} />}
         mobileTopBar={
           <MobileTopBar
@@ -259,14 +268,27 @@ function TripEditor({ doc, detail, me }: { doc: Y.Doc; detail: TripDetail; me: M
                 <SearchBar variant="mobile" binding={binding} hint={snapshot.stopCount === 0} />
               )
             }
-            more={<MobileMoreMenu />}
+            more={
+              <TripCollaborationControls
+                detail={detail}
+                me={me}
+                peers={presence.users}
+                variant="mobile"
+              />
+            }
           />
         }
         mobileControls={<MapControls variant="mobile" {...controls} />}
-        drawerSummary={<DrawerSummary snapshot={snapshot} />}
+        drawerSummary={
+          <DrawerSummary
+            snapshot={snapshot}
+            readOnly={readOnly}
+            syncState={collaboration.syncState}
+          />
+        }
       />
       <Dialog
-        open={batchLines !== null}
+        open={!readOnly && batchLines !== null}
         onOpenChange={(open) => {
           if (!open) setBatchLines(null)
         }}
@@ -300,7 +322,15 @@ function TripEditor({ doc, detail, me }: { doc: Y.Doc; detail: TripDetail; me: M
  * Day 徽标 + 智能排序图标按钮。合计要等 M6 有了路段数据才显示；排序在 M6 接上。
  * 自己订阅聚焦 / 活动的天，它们变化时只重渲染这一行。
  */
-function DrawerSummary({ snapshot }: { snapshot: TripSnapshot }) {
+function DrawerSummary({
+  snapshot,
+  readOnly,
+  syncState,
+}: {
+  snapshot: TripSnapshot
+  readOnly: boolean
+  syncState: SyncState
+}) {
   const activeDayId = useActiveDayId(snapshot)
   const focusedDayId = useTripUi((s) => s.focusedDayId)
   const dayId = resolveDayId(snapshot, focusedDayId ?? activeDayId)
@@ -310,11 +340,14 @@ function DrawerSummary({ snapshot }: { snapshot: TripSnapshot }) {
   return (
     <div data-testid="drawer-summary-day" data-day-id={day.id} className="flex items-center gap-3">
       <DayBadge n={index + 1} color={day.color} />
-      <OptimizeButton
-        iconOnly
-        disabled={day.stops.length < MIN_STOPS_TO_OPTIMIZE}
-        className="ms-auto"
-      />
+      <SyncStatus state={syncState} />
+      {!readOnly && (
+        <OptimizeButton
+          iconOnly
+          disabled={day.stops.length < MIN_STOPS_TO_OPTIMIZE}
+          className="ms-auto"
+        />
+      )}
     </div>
   )
 }

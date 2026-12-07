@@ -237,6 +237,35 @@ describe("createTripActions", () => {
     doc.destroy()
   })
 
+  it("blocks every write and stale undo callback once permission becomes read-only", () => {
+    const { doc, day1 } = newTrip()
+    let writable = true
+    const actions = createTripActions(doc, "viewer", () => writable)
+    const [stopId] = actions.addPlaces([place(1)], day1, { announce: true })
+    if (!stopId) throw new Error("Expected a place")
+    const undo = vi.mocked(notify.undo).mock.calls[0]?.[1]
+    const before = getTripSnapshot(doc)
+    const updates = vi.fn()
+    doc.on("update", updates)
+    writable = false
+    actions.addDay()
+    actions.renameDay(day1, "Forbidden")
+    actions.setDayDate(day1, "2026-12-07")
+    actions.setDayMode(day1, "walking")
+    actions.setDayLock(day1, "start", true)
+    actions.removeDay(day1)
+    actions.renameStop(stopId, "Forbidden")
+    actions.setStopNote(stopId, "Forbidden")
+    actions.removeStop(stopId)
+    actions.moveStop(stopId, { dayId: POOL, index: 0 })
+    actions.renameTrip("Forbidden")
+    expect(actions.addPlaces([place(2)], day1)).toEqual([])
+    undo?.()
+    expect(updates).not.toHaveBeenCalled()
+    expect(getTripSnapshot(doc)).toBe(before)
+    doc.destroy()
+  })
+
   it("clears selection, focus and the active day when their day is removed", () => {
     const { doc, actions, day1 } = newTrip()
     const [a] = actions.addPlaces([place(1)], day1)

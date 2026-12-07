@@ -1,5 +1,6 @@
 import { type Place, POOL, type Stop, type TripSnapshot } from "@route-atlas/core"
 import { arcPath } from "@route-atlas/core/geo"
+import type { PeerMaps } from "@/features/itinerary/types"
 import type { DragPreview } from "@/features/trip/uiStore"
 import type { DayTone, MarkerSpec, RouteSpec } from "./adapters/types"
 
@@ -13,13 +14,27 @@ export interface MapSpecOptions {
   hoveredStopId: string | null
   dragPreview: DragPreview | null
   preview?: Place | null
+  peers?: PeerMaps
   tone: (color: number) => DayTone
   dayLabel: (index: number) => string
+  peerLabel?: (name: string, dragging: boolean) => string
 }
 
 export function snapshotMapSpecs(snapshot: TripSnapshot, options: MapSpecOptions) {
   const { selectedStopId, hoveredStopId, focusedDayId, dragPreview, preview, tone, dayLabel } =
     options
+  const peerFor = (stopId: string) => {
+    const dragging = options.peers?.dragging?.[stopId]
+    const peer = dragging ?? options.peers?.selections?.[stopId]
+    return peer
+      ? {
+          peerColor: `var(--peer-${peer.color})`,
+          peerName: peer.name,
+          peerLabel: options.peerLabel?.(peer.name, Boolean(dragging)),
+          peerDragging: Boolean(dragging),
+        }
+      : {}
+  }
   const stops = new Map(allStops(snapshot).map((stop) => [stop.id, stop]))
   const markers: MarkerSpec[] = []
   const routes: RouteSpec[] = []
@@ -40,6 +55,7 @@ export function snapshotMapSpecs(snapshot: TripSnapshot, options: MapSpecOptions
         selected: stop.id === (dragPreview?.stopId ?? selectedStopId),
         hovered: stop.id === hoveredStopId,
         dimmed,
+        ...peerFor(stop.id),
       })
     }
     const ordered = dragPreview?.groups[day.id]
@@ -66,6 +82,7 @@ export function snapshotMapSpecs(snapshot: TripSnapshot, options: MapSpecOptions
       selected: stop.id === (dragPreview?.stopId ?? selectedStopId),
       hovered: stop.id === hoveredStopId,
       dimmed: focusedDayId !== null,
+      ...peerFor(stop.id),
     })
   }
   if (preview) {

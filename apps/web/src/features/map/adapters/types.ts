@@ -19,6 +19,9 @@ export interface MarkerSpec {
   hovered?: boolean
   dimmed?: boolean
   peerColor?: string
+  peerName?: string
+  peerLabel?: string
+  peerDragging?: boolean
 }
 
 export interface RouteSpec {
