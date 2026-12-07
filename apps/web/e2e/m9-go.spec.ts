@@ -144,6 +144,17 @@ async function audit(page: Page) {
   ).toEqual([])
 }
 
+test("M9: a single-place day can start from the collapsed summary", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const { snapshot } = await setup(page, "Single place", [samplePlaces.slice(0, 1)])
+  await page.getByTestId("drawer-handle").press("Home")
+  await expect(page.getByTestId("mobile-drawer")).toHaveAttribute("data-snap", "collapsed")
+  const total = page.getByTestId("drawer-route-total")
+  await expect(total).toHaveRole("button")
+  await total.press("Enter")
+  await current(page, snapshot.days[0].stops[0].id)
+})
+
 test("M9: three arrivals, refresh, previous place and completed refresh preserve local progress", async ({
   page,
 }) => {
@@ -673,3 +684,32 @@ for (const language of ["zh-CN", "en"] as const) {
     })
   }
 }
+
+test.describe("M9 normal motion", () => {
+  test.use({ reducedMotion: "no-preference" })
+
+  test("M9: animated advancement keeps only the live destination interactive and restores focus", async ({
+    page,
+  }) => {
+    const trip = await setup(page, "M9 animated progression")
+    const day = trip.snapshot.days[0]
+    await page.goto(goPath(trip.id, day.id))
+    await current(page, day.stops[0].id)
+    await page.getByTestId("go-arrived").click()
+    await current(page, day.stops[1].id)
+    await expect(page.getByTestId("go-current-stop").getByRole("heading")).toBeFocused()
+    await expect(page.getByTestId("go-arrived")).toHaveCount(1)
+    await expect(page.locator("[inert] button")).toHaveCount(0)
+    await page.getByTestId("go-arrived").press("Enter")
+    await current(page, day.stops[2].id)
+    await page.getByTestId("go-previous").click()
+    await current(page, day.stops[1].id)
+    await expect(page.getByTestId("go-current-stop").getByRole("heading")).toBeFocused()
+    await page.getByTestId("go-arrived").click()
+    await current(page, day.stops[2].id)
+    await page.getByTestId("go-arrived").click()
+    await expect(page.getByTestId("go-complete")).toBeVisible()
+    await expect(page.getByTestId("go-complete").getByRole("heading")).toBeFocused()
+    await expect(page.getByTestId("nav-button-go")).toHaveCount(0)
+  })
+})

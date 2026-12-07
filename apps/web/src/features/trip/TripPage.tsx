@@ -436,14 +436,16 @@ function DrawerSummary({
           </span>
           <SyncStatus state={syncState} />
         </div>
-        {day.stops.length > 1 && dayRoutes.current && (
+        {day.stops.length > 0 && dayRoutes.current && (
           <>
             <StartDaySummary
               dayId={day.id}
               enabled={drawerSnap === "collapsed" && !optimizingDayId}
               onStart={onStartDay}
             >
-              {formatLegSummary(lang, dayRoutes.current.total)}
+              {day.stops.length > 1
+                ? formatLegSummary(lang, dayRoutes.current.total)
+                : t("go.start")}
             </StartDaySummary>
             <RouteStatus
               route={dayRoutes.current}

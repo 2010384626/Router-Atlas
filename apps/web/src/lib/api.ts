@@ -59,15 +59,23 @@ async function send<T>(path: string, init: RequestInit = {}): Promise<T> {
     if (init.signal?.aborted) throw error
     throw new ApiError("NETWORK")
   }
+  if (response.status === 204) return undefined as T
+  const body = await response.json().catch((error: unknown) => {
+    if (init.signal?.aborted) throw error
+    // A non-JSON proxy response is different from a connection lost after headers arrived.
+    if (error instanceof SyntaxError) {
+      if (!response.ok) return null
+      throw new ApiError("INTERNAL", response.status)
+    }
+    throw new ApiError("NETWORK")
+  })
   if (!response.ok) {
-    const body = await response.json().catch(() => null)
     throw new ApiError(
       isErrorCode(body?.error?.code) ? body.error.code : "INTERNAL",
       response.status,
     )
   }
-  if (response.status === 204) return undefined as T
-  return response.json() as Promise<T>
+  return body as T
 }
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {

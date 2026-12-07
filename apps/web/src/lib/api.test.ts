@@ -140,6 +140,39 @@ describe("API guest recovery", () => {
 })
 
 describe("API errors and cancellation", () => {
+  it.each([200, 503])(
+    "classifies a broken response stream after %s headers as NETWORK",
+    async (status) => {
+      const body = new ReadableStream({
+        start(controller) {
+          controller.error(new TypeError("Connection terminated"))
+        },
+      })
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => new Response(body, { status })),
+      )
+      const { api } = await import("./api")
+      await expect(api("/trips")).rejects.toMatchObject({ code: "NETWORK", message: "NETWORK" })
+    },
+  )
+
+  it("preserves cancellation during response body consumption", async () => {
+    const controller = new AbortController()
+    const error = new DOMException("Cancelled", "AbortError")
+    const response = new Response("{}")
+    vi.spyOn(response, "json").mockImplementation(async () => {
+      controller.abort(error)
+      throw error
+    })
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => response),
+    )
+    const { api } = await import("./api")
+    await expect(api("/trips", { signal: controller.signal })).rejects.toBe(error)
+  })
+
   it("exposes only known error codes and never the server message", async () => {
     const fetchMock = vi
       .fn()

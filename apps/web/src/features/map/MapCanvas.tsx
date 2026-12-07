@@ -278,7 +278,11 @@ export function MapCanvas({
     if (!adapter || !host.current) return
     const before = new Set(allStops(previousSnapshot.current).map((stop) => stop.id))
     previousSnapshot.current = snapshot
-    const added = allStops(snapshot).filter((stop) => !before.has(stop.id))
+    const localAdds = new Set(useTripUi.getState().pendingAddedStopIds)
+    useTripUi.setState({ pendingAddedStopIds: [] })
+    const added = allStops(snapshot).filter(
+      (stop) => !before.has(stop.id) && localAdds.has(stop.id),
+    )
     const last = added.at(-1)
     if (!last) return
     const shell = host.current.closest('[data-testid="editor-shell"]')

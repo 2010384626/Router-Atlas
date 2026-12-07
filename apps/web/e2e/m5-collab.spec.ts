@@ -112,11 +112,21 @@ test("M5: 编辑邀请、2秒同步、双向排序、在场和服务端元数据
     await expect.poll(() => order(page)).toEqual(await order(peer))
     await expect(card(page, first)).toHaveCSS("opacity", "1")
 
+    // Remote additions synchronize content, not the other reader's camera or scroll position.
+    const peerCamera = await peer.evaluate(() => window.__raMap?.center)
+    const peerScroll = await peer.getByTestId("panel-scroll").evaluate((node) => node.scrollTop)
     // A new edit after both peers are connected must arrive within the milestone's 2 seconds.
     await page.getByTestId("search-input").fill("文殊院")
     await expect(page.getByTestId("search-result").first()).toBeVisible()
     await page.getByTestId("search-input").press("Enter")
     await expect(cards(peer)).toHaveCount(7, { timeout: 2000 })
+    await peer.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+    )
+    expect(await peer.evaluate(() => window.__raMap?.center)).toEqual(peerCamera)
+    expect(await peer.getByTestId("panel-scroll").evaluate((node) => node.scrollTop)).toBe(
+      peerScroll,
+    )
     await page.getByTestId("panel-title").click()
     await page.getByTestId("panel-title-input").fill("Shared weekend")
     await page.getByTestId("panel-title-input").press("Enter")

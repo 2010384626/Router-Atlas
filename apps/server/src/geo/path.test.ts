@@ -175,6 +175,26 @@ describe("M6 paths with temporary SQLite", () => {
     },
   )
 
+  it.each(["no_route", "upstream"] as const)(
+    "backs off a failed %s pair when an edit adds another missing pair",
+    async (reason) => {
+      const { service, route } = setup(
+        createMockGeoProvider({
+          fault: (_mode, from, to) => (from.lat === A.lat && to.lat === B.lat ? reason : undefined),
+        }),
+      )
+      await service.path("walking", [A, B])
+      now += 1000
+      const expanded = await service.path("walking", [A, B, C])
+      expect(expanded.map((leg) => leg.geometrySource)).toEqual(["unavailable", "mock"])
+      expect(route).toHaveBeenCalledTimes(2)
+      expect(database.db.select().from(geoCache).all()).toHaveLength(1)
+      now += 59_000
+      await service.path("walking", [A, B, C])
+      expect(route).toHaveBeenCalledTimes(3)
+    },
+  )
+
   it("rejects invalid geometry/totals per segment instead of caching fake roads", async () => {
     const { service, route } = setup()
     route
@@ -185,6 +205,7 @@ describe("M6 paths with temporary SQLite", () => {
       "unavailable",
     ])
     expect(database.db.select().from(geoCache).all()).toEqual([])
+    now += 60_000
     expect(successes(await service.path("walking", [A, B, C]))).toHaveLength(2)
   })
 
@@ -392,6 +413,26 @@ describe("M6 paths with temporary SQLite", () => {
 })
 
 describe("route cache bounds and version migration", () => {
+  it("reuses validated immutable geometry on memory hits and revalidates persisted entries", () => {
+    const cache = new GeoCache(database, "mock", () => now)
+    const key = pathKey("walking", A, B)
+    const input = cachedPath("walking")
+    cache.setPath(key, input)
+    const first = cache.getPath(key)
+    expect(cache.getPath(key)).toBe(first)
+    expect(Object.isFrozen(first)).toBe(true)
+    expect(Object.isFrozen(first?.path)).toBe(true)
+    expect(Object.isFrozen(first?.path[0])).toBe(true)
+    expect(first?.path).not.toBe(input.path)
+    const restarted = new GeoCache(database, "mock", () => now)
+    const persisted = restarted.getPath(key)
+    expect(persisted).toEqual(first)
+    expect(restarted.getPath(key)).toBe(persisted)
+    now += routeTtl("walking")
+    expect(cache.getPath(key)).toBeUndefined()
+    expect(restarted.getPath(key)).toBeUndefined()
+  })
+
   it.each(["driving", "walking", "bicycling"] as const)(
     "invalidates matrix v1 values and expires %s v2 values at their mode TTL",
     (mode) => {

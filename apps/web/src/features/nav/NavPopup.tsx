@@ -1,13 +1,13 @@
 import type { NavApp } from "@route-atlas/core"
 import { X } from "lucide-react"
-import QRCode from "qrcode"
-import { type RefObject, useEffect, useState } from "react"
+import type { RefObject } from "react"
 import { useTranslation } from "react-i18next"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { IconButton } from "@/components/ui/icon-button"
 import { Popover, PopoverClose, PopoverContent, PopoverTitle } from "@/components/ui/popover"
 import { Skeleton } from "@/components/ui/skeleton"
+import { useQrImage } from "@/lib/useQrImage"
 import { NavChooser } from "./NavChooser"
 
 export type NavPanel = { kind: "chooser" } | { kind: "qr" | "embedded"; url: string }
@@ -92,35 +92,20 @@ export function NavPopup({
 /** The navigation URL is encoded locally; coordinates never go to a QR service. */
 function NavQr({ url }: { url: string }) {
   const { t } = useTranslation()
-  const [image, setImage] = useState<{ url: string; src: string } | null>(null)
-  const [failed, setFailed] = useState<string | null>(null)
-  useEffect(() => {
-    let active = true
-    void QRCode.toDataURL(url, { width: 384, margin: 4, errorCorrectionLevel: "M" }).then(
-      (src) => {
-        if (active) setImage({ url, src })
-      },
-      () => {
-        if (active) setFailed(url)
-      },
-    )
-    return () => {
-      active = false
-    }
-  }, [url])
+  const { src, failed } = useQrImage(url, 384)
   return (
     <div data-testid="nav-qr" className="flex flex-col items-center gap-3">
       <div className="grid min-h-48 w-full place-items-center rounded-md bg-(--qr-light) p-2">
-        {image?.url === url ? (
+        {src ? (
           <img
             data-testid="nav-qr-image"
-            src={image.src}
+            src={src}
             alt={t("nav.qrTitle")}
             width={192}
             height={192}
             className="max-w-full"
           />
-        ) : failed === url ? (
+        ) : failed ? (
           <div className="flex flex-col gap-3 text-center text-caption text-(--qr-dark)">
             <p role="alert">{t("nav.qrFailed")}</p>
             <a

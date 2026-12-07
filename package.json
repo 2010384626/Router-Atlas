@@ -25,6 +25,7 @@
     "e2e:visual": "npm run e2e:visual -w @route-atlas/web --",
     "e2e:performance": "npm run e2e:performance -w @route-atlas/web",
     "audit:home": "node apps/web/scripts/audit-home.mjs",
+    "verify:production": "tsx scripts/verify-production.mjs",
     "db:generate": "npm run db:generate -w @route-atlas/server",
     "db:migrate": "npm run db:migrate -w @route-atlas/server"
   },

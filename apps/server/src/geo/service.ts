@@ -46,6 +46,11 @@ export class GeoService {
   private readonly pending = new Map<string, Promise<unknown>>()
   private readonly pathFlights = new PathFlights()
   private readonly exhausted = new Map<TravelMode, string>()
+  // Failure metadata is not a road cache: keep it brief and bounded across edited day requests.
+  private readonly pathFailures = new Map<
+    string,
+    { reason: "no_route" | "upstream"; retryAt: number }
+  >()
 
   constructor(
     private readonly provider: GeoProvider,
@@ -182,6 +187,10 @@ export class GeoService {
     if (cached) return cached
     if (this.exhausted.get(mode) === shanghaiDay(this.now()))
       return this.fallback(mode, from, to, "quota")
+    const failure = this.pathFailures.get(key)
+    if (failure && failure.retryAt > this.now())
+      return this.fallback(mode, from, to, failure.reason)
+    this.pathFailures.delete(key)
     try {
       return await this.pathFlights.subscribe(
         key,
@@ -219,6 +228,16 @@ export class GeoService {
           : error instanceof NoRoute
             ? "no_route"
             : "upstream"
+      if (!signal.aborted && reason !== "quota") {
+        const now = this.now()
+        for (const [failedKey, entry] of this.pathFailures)
+          if (entry.retryAt <= now) this.pathFailures.delete(failedKey)
+        this.pathFailures.set(key, { reason, retryAt: now + 60_000 })
+        if (this.pathFailures.size > 500) {
+          const oldest = this.pathFailures.keys().next().value
+          if (oldest !== undefined) this.pathFailures.delete(oldest)
+        }
+      }
       return this.fallback(mode, from, to, reason)
     }
   }

@@ -209,6 +209,9 @@ export function createTripActions(
         }, LOCAL_ORIGIN)
       })
       if (added.length > 0) {
+        useTripUi.setState({
+          pendingAddedStopIds: [...ui().pendingAddedStopIds, ...added].slice(-LIMITS.stopsTotalMax),
+        })
         touchDay(dayId)
         const snapshot = getTripSnapshot(doc)
         const target = findStop(snapshot, added[0] ?? "")?.dayId ?? POOL

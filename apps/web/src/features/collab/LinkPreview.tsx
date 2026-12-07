@@ -1,5 +1,4 @@
 import { Check, Copy } from "lucide-react"
-import QRCode from "qrcode"
 import { useEffect, useId, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Button } from "@/components/ui/button"
@@ -7,37 +6,18 @@ import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { notify } from "@/components/ui/toaster"
 
-/** Local-only QR generation. The library defaults to opaque black on white in both themes. */
+import { useQrImage } from "@/lib/useQrImage"
+
+/** The library defaults to opaque black on white in both themes. */
 export function LinkPreview({ url }: { url: string }) {
   const { t } = useTranslation()
-  const [image, setImage] = useState<{ url: string; src: string } | null>(null)
-  const [failed, setFailed] = useState<string | null>(null)
-  useEffect(() => {
-    let active = true
-    void QRCode.toDataURL(url, { width: 296, margin: 4, errorCorrectionLevel: "M" }).then(
-      (src) => {
-        if (active) setImage({ url, src })
-      },
-      () => {
-        if (active) setFailed(url)
-      },
-    )
-    return () => {
-      active = false
-    }
-  }, [url])
+  const { src, failed } = useQrImage(url, 296)
   return (
     <div className="flex items-center gap-4 max-[380px]:flex-col">
       <div className="flex size-[164px] shrink-0 items-center justify-center rounded-md bg-(--qr-light) p-2">
-        {image?.url === url ? (
-          <img
-            src={image.src}
-            alt={t("share.qrCode")}
-            width={148}
-            height={148}
-            data-testid="link-qr"
-          />
-        ) : failed === url ? (
+        {src ? (
+          <img src={src} alt={t("share.qrCode")} width={148} height={148} data-testid="link-qr" />
+        ) : failed ? (
           <p role="alert" className="text-center text-caption text-(--qr-dark)">
             {t("share.qrFailed")}
           </p>

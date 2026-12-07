@@ -28,6 +28,8 @@ export interface TripUiState {
   /** M6 local-only order preview; never written into awareness or the document. */
   optimizePreview: { dayId: string; order: string[] } | null
   optimizingDayId: string | null
+  /** One-shot local add effects; remote/IndexedDB additions never enqueue camera movement. */
+  pendingAddedStopIds: string[]
 
   /** 选中并展开（再点同一张则收起但保持选中） */
   selectStop: (stopId: string | null, opts?: { expand?: boolean }) => void
@@ -51,6 +53,7 @@ const initial = {
   dragPreview: null,
   optimizePreview: null,
   optimizingDayId: null,
+  pendingAddedStopIds: [],
 } satisfies Partial<TripUiState>
 
 export const useTripUi = create<TripUiState>((set) => ({

@@ -57,6 +57,7 @@ export function validCell(value: Cell): boolean {
 /** Both tables share 500 entries AND a 16 MiB serialized budget; SQLite remains authoritative. */
 export class GeoCache {
   private readonly memory = new Map<string, MemoryEntry>()
+  private readonly validatedPaths = new WeakSet<AvailablePathLeg>()
   private memoryBytes = 0
   private lastCleanup = Number.NEGATIVE_INFINITY
 
@@ -105,7 +106,9 @@ export class GeoCache {
   getPath(key: string): AvailablePathLeg | undefined {
     const value = this.get<unknown>(key)
     if (value === undefined) return undefined
-    const parsed = PathLegSchema.safeParse(value)
+    const parsed = this.validatedPaths.has(value as AvailablePathLeg)
+      ? { success: true as const, data: value as AvailablePathLeg }
+      : PathLegSchema.safeParse(value)
     if (
       !parsed.success ||
       parsed.data.geometrySource === "unavailable" ||
@@ -115,13 +118,26 @@ export class GeoCache {
       this.remove(key)
       return undefined
     }
-    return parsed.data
+    const leg = this.freezePath(parsed.data)
+    const entry = this.memory.get(`${this.namespace}:${key}`)
+    if (entry) entry.value = leg
+    return leg
   }
 
   setPath(key: string, value: AvailablePathLeg): void {
-    PathLegSchema.parse(value)
-    if (value.expiresAt <= this.now()) return
-    this.set(key, value, value.expiresAt - this.now())
+    const parsed = PathLegSchema.parse(value)
+    if (parsed.geometrySource === "unavailable" || parsed.expiresAt <= this.now()) return
+    this.set(key, this.freezePath(parsed), parsed.expiresAt - this.now())
+  }
+
+  private freezePath(leg: AvailablePathLeg): AvailablePathLeg {
+    if (!this.validatedPaths.has(leg)) {
+      for (const point of leg.path) Object.freeze(point)
+      Object.freeze(leg.path)
+      Object.freeze(leg)
+      this.validatedPaths.add(leg)
+    }
+    return leg
   }
 
   getLeg(key: string): Cell | undefined {
