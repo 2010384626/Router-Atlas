@@ -304,6 +304,7 @@ export const DaySection = memo(function DaySection({
                     )}
                     <Card
                       stop={stop}
+                      mode={day.mode}
                       index={previewNumbers?.[stop.id] ?? i + 1}
                       groupId={day.id}
                       selected={stop.id === selectedStopId}

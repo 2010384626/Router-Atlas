@@ -53,6 +53,8 @@ export type PopoverContentProps = Omit<ComponentProps<typeof BasePopover.Popup>,
   /** 与触发元素的距离（px），默认 8 */
   sideOffset?: number
   alignOffset?: number
+  /** Controlled popups may be anchored to a button outside their Root. */
+  anchor?: ComponentProps<typeof BasePopover.Positioner>["anchor"]
   /** 显示指向触发点的小三角 */
   arrow?: boolean
   className?: string
@@ -64,6 +66,7 @@ export function PopoverContent({
   align = "center",
   sideOffset = 8,
   alignOffset = 0,
+  anchor,
   arrow = false,
   className,
   children,
@@ -73,6 +76,7 @@ export function PopoverContent({
   return (
     <BasePopover.Portal>
       <BasePopover.Positioner
+        anchor={anchor}
         side={side}
         align={align}
         sideOffset={sideOffset}

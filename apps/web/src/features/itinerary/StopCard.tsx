@@ -1,6 +1,6 @@
 import type { DraggableAttributes, DraggableSyntheticListeners } from "@dnd-kit/core"
 import { useDraggable } from "@dnd-kit/core"
-import { LIMITS } from "@route-atlas/core"
+import { LIMITS, type TravelMode } from "@route-atlas/core"
 import {
   ArrowRightLeft,
   Copy,
@@ -45,6 +45,7 @@ const NOTE_SAVE_DELAY = 600
 
 export interface StopCardProps {
   stop: StopCardData
+  mode?: TravelMode
   /** 序号（从 1 开始）；待安排里的地方不传 */
   index?: number
   /** 每日色号 0–7；不传时沿用外层 data-day 作用域（DaySection 已提供） */
@@ -100,6 +101,7 @@ const LIFT_TRANSITION = {
  */
 export const StopCard = memo(function StopCard({
   stop,
+  mode,
   index,
   color,
   pool = false,
@@ -249,6 +251,12 @@ export const StopCard = memo(function StopCard({
           <div className="relative z-1 ml-2 flex shrink-0 items-center gap-0.5">
             <NavButton
               placeName={stop.name}
+              destination={
+                !lifted && stop.lat !== undefined && stop.lng !== undefined
+                  ? { lat: stop.lat, lng: stop.lng }
+                  : undefined
+              }
+              mode={mode}
               active={selected}
               showChooserCaret
               onGo={onGo}

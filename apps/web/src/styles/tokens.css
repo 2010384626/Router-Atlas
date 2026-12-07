@@ -130,6 +130,10 @@
   --danger-solid-fg: #ffffff;
   --qr-dark: #000000; /* 二维码始终黑码白底 */
   --qr-light: #ffffff;
+  /* Navigation app tiles, DESIGN §4.7. These are not daily or collaborator colors. */
+  --nav-amap: #1a6dff;
+  --nav-baidu: #3d7bff;
+  --nav-tencent: #00b26a;
   --on-dark-arrow: #ffffff; /* 路线方向箭头：白天白色，黑夜 --bg（§4.2） */
 
   /* 地图底图（mock 适配器与占位图用，DESIGN §4.1） */

@@ -50,6 +50,8 @@ export default defineConfig({
       timeout: 60_000,
       env: {
         VITE_MAP_PROVIDER: "mock",
+        // Navigation links must never include a real browser Key in test URLs or traces.
+        VITE_TENCENT_MAP_KEY: "",
         RA_API_ORIGIN: `http://localhost:${SERVER_PORT}`,
       },
     },

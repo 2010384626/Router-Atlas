@@ -17,7 +17,8 @@ export const MODE_ICONS: Record<TravelMode, LucideIcon> = {
 export const MIN_STOPS_TO_OPTIMIZE = 3
 
 /** 卡片显示用到的字段（Stop 的子集；/dev/kit 的静态样张只给这几项也行） */
-export type StopCardData = Pick<Stop, "id" | "name" | "address" | "note">
+export type StopCardData = Pick<Stop, "id" | "name" | "address" | "note"> &
+  Partial<Pick<Stop, "lat" | "lng">>
 
 /** 一段路程（M6 起由路段数据提供；M2 还没有） */
 export interface LegView {

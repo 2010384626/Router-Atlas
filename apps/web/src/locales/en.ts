@@ -217,8 +217,13 @@ export const en: Messages = {
       tencent: "Tencent Maps",
     },
     qrTitle: "Scan with your phone to start navigating",
-    qrHint: "Opened the web version in a new tab",
+    qrHint: "Tried opening web maps in a new tab",
+    browserTitle: "Open web navigation",
+    openWeb: "Continue to web maps",
     inAppBrowser: "Open in your browser to launch the maps app directly",
+    baiduHint: "In Baidu Maps, open the place, then choose directions and a travel mode.",
+    changeAppHint: "Press and hold to change maps app",
+    qrFailed: "Could not create the QR code. Use the web version instead.",
   },
 
   share: {

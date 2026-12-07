@@ -5,6 +5,7 @@
 export const CORE_SCHEMA_VERSION = 1
 
 export * from "./format"
+export * from "./nav"
 export * from "./rank"
 export * from "./schema"
 export * from "./tripDoc"

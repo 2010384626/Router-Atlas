@@ -232,8 +232,13 @@ export const zhCN = {
       tencent: "腾讯地图",
     },
     qrTitle: "用手机扫码，直接开始导航",
-    qrHint: "已在新标签页打开网页版",
+    qrHint: "已尝试在新标签页打开网页版",
+    browserTitle: "打开网页版导航",
+    openWeb: "继续打开网页版",
     inAppBrowser: "在系统浏览器中打开，可以直接拉起地图 App",
+    baiduHint: "百度地图先打开地点，再点“到这去”选择出行方式",
+    changeAppHint: "长按可切换地图 App",
+    qrFailed: "二维码生成失败，可以改用网页版",
   },
 
   share: {
