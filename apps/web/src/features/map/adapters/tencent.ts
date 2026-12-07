@@ -70,13 +70,14 @@ export function tencentClick(event: unknown): MapEvents["click"] | null {
 }
 
 /** Day tones resolve to hex CSS tokens; GL accepts rgba but has no separate opacity setting. */
-export function tencentLineColor(color: string, dimmed?: boolean): string {
-  if (!dimmed) return color
+export function tencentLineColor(color: string, dimmed?: boolean, fade = 1): string {
+  const alpha = (dimmed ? 0.3 : 1) * fade
+  if (alpha === 1) return color
   const hex = /^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i.exec(color)
   if (hex)
-    return `rgba(${Number.parseInt(hex[1] ?? "0", 16)},${Number.parseInt(hex[2] ?? "0", 16)},${Number.parseInt(hex[3] ?? "0", 16)},0.3)`
+    return `rgba(${Number.parseInt(hex[1] ?? "0", 16)},${Number.parseInt(hex[2] ?? "0", 16)},${Number.parseInt(hex[3] ?? "0", 16)},${alpha})`
   const rgb = /^rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/.exec(color)
-  return rgb ? `rgba(${rgb[1]},${rgb[2]},${rgb[3]},0.3)` : color
+  return rgb ? `rgba(${rgb[1]},${rgb[2]},${rgb[3]},${alpha})` : color
 }
 
 /** Tencent GL reference: docIndexMap, glDocDomOverlay, glDocVector and glMapEvent. */
@@ -99,6 +100,8 @@ export class TencentMapAdapter implements MapAdapter {
   private viewFrame = 0
   private routeFrame = 0
   private revealFrame = 0
+  private fadeFrame = 0
+  private fades = new Map<string, { startedAt: number; progress: number }>()
   private finishRoutes: (() => void) | null = null
   private reveal: { id: string; paths: LatLng[][]; progress: number } | null = null
   private pointers = new Set<number>()
@@ -186,6 +189,9 @@ export class TencentMapAdapter implements MapAdapter {
     this.cancelFlight()
     this.cancelRouteAnimation()
     this.cancelReveal()
+    cancelAnimationFrame(this.fadeFrame)
+    this.fadeFrame = 0
+    this.fades.clear()
     for (const [event, listener] of this.sdkEvents) this.map?.off(event, listener)
     this.sdkEvents = []
     for (const overlay of this.overlays.values()) overlay.destroy()
@@ -297,8 +303,23 @@ export class TencentMapAdapter implements MapAdapter {
       )
     )
       this.cancelReveal()
+    const changed = routes.filter(
+      (route) =>
+        (route.kind === "road" || route.kind === "mock") &&
+        !this.routes.some(
+          (old) => old.id === route.id && JSON.stringify(old.paths) === JSON.stringify(route.paths),
+        ),
+    )
     this.routes = structuredClone(routes)
-    const route = routes.find((item) => item.id === options.revealLastSegment)
+    for (const id of this.fades.keys())
+      if (!routes.some((route) => route.id === id)) this.fades.delete(id)
+    const route = routes.findLast(
+      (item) => item.dayId === options.revealLastSegment && item.kind !== "connector",
+    )
+    for (const item of changed)
+      if (item.id !== route?.id)
+        this.fades.set(item.id, { startedAt: performance.now(), progress: 0 })
+    if (this.fades.size && !this.fadeFrame) this.startFade()
     if (route?.paths.length && !prefersReducedMotion()) {
       this.cancelReveal()
       const reveal = { id: route.id, paths: structuredClone(route.paths), progress: 0 }
@@ -473,20 +494,29 @@ export class TencentMapAdapter implements MapAdapter {
     return new Overlay({ map, spec, isStopPropagation: true } as Options)
   }
 
-  private renderRoutes() {
+  private renderRoutes(updateGeometry = true) {
     if (!this.sdk || !this.polyline) return
     const styles: Record<string, object> = {}
     const geometries: TencentLineGeometry[] = []
+    const neutral = this.routes.some((route) => route.kind === "connector")
+      ? getComputedStyle(document.documentElement).getPropertyValue("--ink-3").trim()
+      : ""
     for (const route of this.routes) {
+      const connector = route.kind === "connector"
+      const schematic = route.kind === "schematic"
+      const fade = this.fades.get(route.id)?.progress ?? 1
       styles[route.id] = new this.sdk.PolylineStyle({
-        color: tencentLineColor(route.tone.fill, route.dimmed),
-        width: route.dimmed ? 4 : 5,
-        borderColor: tencentLineColor(route.tone.edge, route.dimmed),
-        borderWidth: 1,
+        color: tencentLineColor(connector ? neutral : route.tone.fill, route.dimmed, fade),
+        width: connector ? 2 : schematic || route.dimmed ? 4 : 5,
+        borderColor: tencentLineColor(route.tone.edge, route.dimmed, fade),
+        borderWidth: connector ? 0 : 1,
         lineCap: "round",
-        // GL's built-in arrows cannot follow the theme's arrow colour. Allowed to omit in §8.
-        showArrow: false,
+        dashArray: connector ? [2, 6] : schematic ? [8, 8] : [0, 0],
+        showArrow: !connector && !schematic && !route.dimmed && Boolean(route.arrows),
+        // Native static colour is intentionally retained; the documented options contain no colour field.
+        arrowOptions: { width: 4, height: 4, space: 76, animSpeed: 0 },
       })
+      if (!updateGeometry) continue
       const reveal = this.reveal?.id === route.id ? this.reveal : null
       const paths = route.paths
         .map((path, index) =>
@@ -494,10 +524,25 @@ export class TencentMapAdapter implements MapAdapter {
         )
         .filter((path) => path.length > 1)
         .map((path) => path.map((point) => this.latLng(point)))
-      if (paths.length) geometries.push({ id: route.id, styleId: route.id, paths })
+      if (paths.length)
+        geometries.push({ id: route.id, styleId: route.id, paths, rank: route.dimmed ? 0 : 1 })
     }
     this.polyline.setStyles(styles)
-    this.polyline.setGeometries(geometries)
+    if (updateGeometry) this.polyline.setGeometries(geometries)
+  }
+
+  private startFade() {
+    const frame = (now: number) => {
+      for (const [id, fade] of this.fades) {
+        const progress = Math.min(1, (now - fade.startedAt) / (dur.base * 1000))
+        if (progress >= 1) this.fades.delete(id)
+        else fade.progress = easing(progress)
+      }
+      // Fade alpha only. Large road coordinates are neither interpolated nor rebuilt per frame.
+      this.renderRoutes(false)
+      this.fadeFrame = this.fades.size ? requestAnimationFrame(frame) : 0
+    }
+    this.fadeFrame = requestAnimationFrame(frame)
   }
 
   private cancelFlight() {

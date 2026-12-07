@@ -250,8 +250,17 @@ export class MockMapAdapter implements MapAdapter {
       )
     )
       this.cancelReveal()
+    const changedRoads = routes.filter(
+      (route) =>
+        (route.kind === "road" || route.kind === "mock") &&
+        !this.routes.some(
+          (old) => old.id === route.id && JSON.stringify(old.paths) === JSON.stringify(route.paths),
+        ),
+    )
     this.routes = structuredClone(routes)
-    const revealRoute = routes.find((route) => route.id === options.revealLastSegment)
+    const revealRoute = routes.findLast(
+      (route) => route.dayId === options.revealLastSegment && route.kind !== "connector",
+    )
     if (revealRoute?.paths.length && !prefersReducedMotion()) {
       this.cancelReveal()
       const reveal = { route: structuredClone(revealRoute), progress: 0 }
@@ -273,6 +282,14 @@ export class MockMapAdapter implements MapAdapter {
       this.cancelReveal()
     }
     this.renderRoutes()
+    for (const route of changedRoads) {
+      if (route.id === revealRoute?.id) continue
+      const opacity = route.dimmed ? 0.3 : 1
+      this.routeElements.get(route.id)?.animate?.([{ opacity: 0 }, { opacity }], {
+        duration: dur.base * 1000,
+        easing: `cubic-bezier(${ease.join(",")})`,
+      })
+    }
   }
 
   animateRoutesTo(routes: RouteSpec[], { duration }: { duration: number }): Promise<void> {
@@ -366,7 +383,9 @@ export class MockMapAdapter implements MapAdapter {
         this.routeElements.delete(id)
       }
     }
-    for (const route of this.routes) {
+    for (const route of [...this.routes].sort(
+      (a, b) => Number(Boolean(b.dimmed)) - Number(Boolean(a.dimmed)),
+    )) {
       let group = this.routeElements.get(route.id)
       if (!group) {
         group = document.createElementNS(SVG_NS, "g")
@@ -392,14 +411,26 @@ export class MockMapAdapter implements MapAdapter {
             .join(" "),
         )
         .join(" ")
+      this.svg.append(group)
+      group.dataset.kind = route.kind
+      group.dataset.dayId = route.dayId
+      const connector = route.kind === "connector"
+      const schematic = route.kind === "schematic"
+      const width = connector ? 2 : schematic || route.dimmed ? 4 : 5
+      const dash = connector ? "2 6" : schematic ? "8 8" : "none"
       group.setAttribute("opacity", route.dimmed ? "0.3" : "1")
-      edge?.setAttribute("d", d)
+      edge?.setAttribute("d", connector ? "" : d)
       edge?.setAttribute("stroke", route.tone.edge)
-      edge?.setAttribute("stroke-width", route.dimmed ? "6" : "7")
+      edge?.setAttribute("stroke-width", String(width + 2))
+      edge?.setAttribute("stroke-dasharray", dash)
       fill?.setAttribute("d", d)
-      fill?.setAttribute("stroke", route.tone.fill)
-      fill?.setAttribute("stroke-width", route.dimmed ? "4" : "5")
-      arrows?.setAttribute("d", route.arrows && !route.dimmed ? this.arrowPath(points) : "")
+      fill?.setAttribute("stroke", connector ? "var(--ink-3)" : route.tone.fill)
+      fill?.setAttribute("stroke-width", String(width))
+      fill?.setAttribute("stroke-dasharray", dash)
+      arrows?.setAttribute(
+        "d",
+        !connector && !schematic && route.arrows && !route.dimmed ? this.arrowPath(points) : "",
+      )
       arrows?.setAttribute("stroke", "var(--on-dark-arrow)")
       arrows?.setAttribute("stroke-width", "2")
     }
@@ -440,7 +471,7 @@ export class MockMapAdapter implements MapAdapter {
           const x = a.x + ux * step
           const y = a.y + uy * step
           commands.push(
-            `M${x - ux * 4 - uy * 3},${y - uy * 4 + ux * 3}L${x},${y}L${x - ux * 4 + uy * 3},${y - uy * 4 - ux * 3}`,
+            `M${x - ux * 4 - uy * 2},${y - uy * 4 + ux * 2}L${x},${y}L${x - ux * 4 + uy * 2},${y - uy * 4 - ux * 2}`,
           )
         }
         distance += length

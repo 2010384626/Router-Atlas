@@ -1,26 +1,57 @@
-import type {
-  LatLng,
-  Leg,
-  Place,
-  Region,
-  ResolveBatchResponse,
-  TravelMode,
+import {
+  API_LIMITS,
+  type LatLng,
+  type Leg,
+  LIMITS,
+  type OptimizeBody,
+  type OptimizeResponse,
+  type PathLeg,
+  PathLegSchema,
+  type Place,
+  type Region,
+  type ResolveBatchResponse,
+  solveOrder,
+  type TravelMode,
 } from "@route-atlas/core"
 import { estimateLeg } from "@route-atlas/core/geo"
 import type { ServerDatabase } from "../db/client"
 import type { ServerEnv } from "../env"
-import { coordinateKey, GEO_TTL, GeoCache, legKey, suggestKey } from "./cache"
+import {
+  type AvailablePathLeg,
+  coordinateKey,
+  GEO_TTL,
+  GeoCache,
+  legKey,
+  pathKey,
+  routeTtl,
+  suggestKey,
+  validCell,
+} from "./cache"
 import { createMockGeoProvider } from "./mock"
-import { type GeoProvider, QuotaExceeded, type SuggestOptions, UpstreamError } from "./provider"
-import { GeoQuota } from "./quota"
+import { PathFlights } from "./pathFlights"
+import {
+  type Cell,
+  type GeoProvider,
+  NoRoute,
+  QuotaExceeded,
+  roundPoint,
+  type SuggestOptions,
+  UpstreamError,
+} from "./provider"
+import { GeoQuota, shanghaiDay } from "./quota"
+import { abortable, sharedRouteScheduler } from "./scheduler"
 import { TencentGeoProvider, type TencentOptions } from "./tencent"
 
 export class GeoService {
   private readonly pending = new Map<string, Promise<unknown>>()
+  private readonly pathFlights = new PathFlights()
+  private readonly exhausted = new Map<TravelMode, string>()
 
   constructor(
     private readonly provider: GeoProvider,
     private readonly cache: GeoCache,
+    private readonly now: () => number = Date.now,
+    private readonly pathBudgetMs = 60_000,
   ) {}
 
   suggest(q: string, opts: SuggestOptions = {}): Promise<Place[]> {
@@ -55,6 +86,11 @@ export class GeoService {
       const from = points[index - 1]
       const to = points[index]
       const key = legKey(mode, from, to)
+      const path = this.cache.getPath(pathKey(mode, from, to))
+      if (path) {
+        legs.push({ distanceM: path.distanceM, durationS: path.durationS, source: path.source })
+        continue
+      }
       const cached = this.cache.getLeg(key)
       if (cached) {
         legs.push({ ...cached, source: this.provider.kind === "tencent" ? "road" : "estimate" })
@@ -66,7 +102,7 @@ export class GeoService {
             // Request only the needed ordered pair. A cartesian matrix would bill unused pairs.
             const matrix = await this.provider.matrix(mode, [from], [to])
             const result = matrix[0]?.[0]
-            if (!result) throw new UpstreamError()
+            if (!result || !validCell(result)) throw new UpstreamError()
             this.cache.setLeg(key, result)
             return result
           })
@@ -86,6 +122,187 @@ export class GeoService {
       })
     }
     return legs
+  }
+
+  async path(mode: TravelMode, points: LatLng[], callerSignal?: AbortSignal): Promise<PathLeg[]> {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), this.pathBudgetMs)
+    const signal = callerSignal
+      ? AbortSignal.any([callerSignal, controller.signal])
+      : controller.signal
+    const normalized = points.map(roundPoint)
+    // Reserve room for every failure item, so reaching the day byte budget never drops a leg.
+    let availableBytes = API_LIMITS.pathResponseBytesMax - 32 - (points.length - 1) * 512
+    const legs: PathLeg[] = normalized
+      .slice(1)
+      .map((to, i) => this.fallback(mode, normalized[i], to, "upstream"))
+    try {
+      // These are subscriptions, not unbounded upstream requests. Tencent schedules EACH
+      // actual attempt (including retries) through the one process-wide queue.
+      await Promise.all(
+        normalized.slice(1).map(async (to, index) => {
+          const from = normalized[index]
+          const leg = await this.pathLeg(mode, from, to, signal)
+          if (leg.geometrySource !== "unavailable") {
+            const bytes = Buffer.byteLength(JSON.stringify(leg))
+            if (bytes > availableBytes) {
+              console.warn("[geo] Day route response exceeded byte budget; segment unavailable")
+              return
+            }
+            availableBytes -= bytes
+          }
+          legs[index] = leg
+        }),
+      )
+      return legs
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  private async pathLeg(
+    mode: TravelMode,
+    from: LatLng,
+    to: LatLng,
+    signal: AbortSignal,
+  ): Promise<PathLeg> {
+    // Identical stored coordinates are not a request to invent a loop around a building.
+    if (coordinateKey(from, 6) === coordinateKey(to, 6)) {
+      return {
+        geometrySource: "unavailable",
+        path: null,
+        distanceM: 0,
+        durationS: 0,
+        source: "estimate",
+        reason: "no_route",
+      }
+    }
+    const key = pathKey(mode, from, to)
+    const cached = this.cache.getPath(key)
+    if (cached) return cached
+    if (this.exhausted.get(mode) === shanghaiDay(this.now()))
+      return this.fallback(mode, from, to, "quota")
+    try {
+      return await this.pathFlights.subscribe(
+        key,
+        async (sharedSignal) => {
+          const result = await abortable(
+            this.provider.route(mode, from, to, { signal: sharedSignal }),
+            sharedSignal,
+          )
+          sharedSignal.throwIfAborted()
+          const fetchedAt = this.now()
+          const parsed = PathLegSchema.safeParse({
+            ...result,
+            path: result.path.map(roundPoint),
+            ...(this.provider.kind === "tencent"
+              ? { geometrySource: "road", source: "road" }
+              : { geometrySource: "mock", source: "estimate" }),
+            fetchedAt,
+            expiresAt: fetchedAt + routeTtl(mode),
+          })
+          if (!parsed.success || parsed.data.geometrySource === "unavailable") {
+            console.warn("[geo] Invalid route result; segment unavailable")
+            throw new UpstreamError()
+          }
+          const leg: AvailablePathLeg = parsed.data
+          this.cache.setPath(key, leg)
+          return leg
+        },
+        signal,
+      )
+    } catch (error) {
+      if (error instanceof QuotaExceeded) this.exhausted.set(mode, shanghaiDay(this.now()))
+      const reason =
+        error instanceof QuotaExceeded
+          ? "quota"
+          : error instanceof NoRoute
+            ? "no_route"
+            : "upstream"
+      return this.fallback(mode, from, to, reason)
+    }
+  }
+
+  private fallback(
+    mode: TravelMode,
+    from: LatLng,
+    to: LatLng,
+    reason: "quota" | "no_route" | "upstream",
+  ): PathLeg {
+    const cached = this.cache.getLeg(legKey(mode, from, to))
+    const cell = cached ?? estimateLeg(mode, from, to)
+    return {
+      geometrySource: "unavailable",
+      path: null,
+      distanceM: Math.round(cell.distanceM),
+      durationS: Math.round(cell.durationS),
+      source: cached && this.provider.kind === "tencent" ? "road" : "estimate",
+      reason,
+    }
+  }
+
+  async optimize(input: OptimizeBody): Promise<OptimizeResponse> {
+    const { mode, lockStart, lockEnd } = input
+    const points = input.points.map(roundPoint)
+    let source: OptimizeResponse["source"] = this.provider.kind === "tencent" ? "road" : "estimate"
+    let matrix: Cell[][]
+    try {
+      if (points.length > LIMITS.optimizeRoadMax) throw new UpstreamError()
+      const cached = points.map((from) =>
+        points.map((to) => this.cache.getLeg(legKey(mode, from, to))),
+      )
+      if (cached.every((row) => row.every((cell) => cell && validCell(cell)))) {
+        matrix = cached as Cell[][]
+      } else {
+        const key = `matrix:${mode}:${points.map((point) => coordinateKey(point)).join(";")}`
+        matrix = await this.singleFlight(key, async () => {
+          // A partial cache is not a partial matrix request: one complete n*n call.
+          const loaded = await this.provider.matrix(mode, points, points)
+          if (
+            !Array.isArray(loaded) ||
+            loaded.length !== points.length ||
+            loaded.some(
+              (row) =>
+                !Array.isArray(row) ||
+                row.length !== points.length ||
+                row.some((cell) => !validCell(cell)),
+            )
+          ) {
+            throw new UpstreamError()
+          }
+          for (let i = 0; i < points.length; i++) {
+            for (let j = 0; j < points.length; j++)
+              this.cache.setLeg(legKey(mode, points[i], points[j]), loaded[i][j])
+          }
+          return loaded
+        })
+      }
+    } catch (error) {
+      if (!(error instanceof UpstreamError || error instanceof QuotaExceeded)) throw error
+      source = "estimate"
+      matrix = points.map((from) => points.map((to) => estimateLeg(mode, from, to)))
+    }
+    const { order } = solveOrder({
+      n: points.length,
+      cost: matrix.map((row) => row.map((cell) => cell.durationS)),
+      lockStart,
+      lockEnd,
+    })
+    const sum = (indices: number[]) =>
+      indices.slice(1).reduce(
+        (total, to, i) => ({
+          distanceM: total.distanceM + matrix[indices[i]][to].distanceM,
+          durationS: total.durationS + matrix[indices[i]][to].durationS,
+        }),
+        { distanceM: 0, durationS: 0 },
+      )
+    return {
+      order: order.map((index) => input.points[index].id),
+      before: sum(points.map((_, i) => i)),
+      after: sum(order),
+      improved: order.some((value, i) => value !== i),
+      source,
+    }
   }
 
   private async cached<T>(key: string, ttl: number, load: () => Promise<T>): Promise<T> {
@@ -110,9 +327,9 @@ export class GeoService {
 export function createGeoService(
   database: ServerDatabase,
   env: ServerEnv,
-  overrides: { provider?: GeoProvider; now?: () => number } & Pick<
+  overrides: { provider?: GeoProvider; now?: () => number; pathBudgetMs?: number } & Pick<
     TencentOptions,
-    "fetch" | "sleep"
+    "fetch" | "sleep" | "routeScheduler" | "routeTimeoutMs"
   > = {},
 ): GeoService {
   const quota = new GeoQuota(
@@ -121,6 +338,9 @@ export function createGeoService(
       suggest: env.GEO_DAILY_LIMIT_SUGGEST,
       reverse: env.GEO_DAILY_LIMIT_REVERSE,
       matrix: env.GEO_DAILY_LIMIT_MATRIX_PAIRS,
+      "route:driving": env.GEO_DAILY_LIMIT_ROUTE_DRIVING,
+      "route:walking": env.GEO_DAILY_LIMIT_ROUTE_WALKING,
+      "route:bicycling": env.GEO_DAILY_LIMIT_ROUTE_BICYCLING,
     },
     overrides.now,
   )
@@ -133,7 +353,16 @@ export function createGeoService(
           quota,
           fetch: overrides.fetch,
           sleep: overrides.sleep,
+          routeScheduler:
+            overrides.routeScheduler ??
+            sharedRouteScheduler(env.GEO_ROUTE_QPS, env.GEO_ROUTE_CONCURRENCY),
+          routeTimeoutMs: overrides.routeTimeoutMs,
         })
       : createMockGeoProvider())
-  return new GeoService(provider, new GeoCache(database, provider.kind, overrides.now))
+  return new GeoService(
+    provider,
+    new GeoCache(database, provider.kind, overrides.now),
+    overrides.now,
+    overrides.pathBudgetMs,
+  )
 }

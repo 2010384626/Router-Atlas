@@ -1,9 +1,12 @@
-import { type Place, POOL, type TripSnapshot } from "@route-atlas/core"
-import { useEffect, useRef, useState } from "react"
+import { formatDistance, type Place, POOL, type TripSnapshot } from "@route-atlas/core"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { cssSpring } from "@/features/itinerary/springCss"
 import type { PeerMaps } from "@/features/itinerary/types"
+import { routeBounds } from "@/features/route/model"
+import type { DayRoutesState } from "@/features/route/types"
 import { useTripUi } from "@/features/trip/uiStore"
+import { useLang } from "@/lib/i18n"
 import { useTheme } from "@/lib/theme"
 import { createMapAdapter } from "./adapters"
 import type { MapAdapter, MapEvents, MapPadding, RouteSpec } from "./adapters/types"
@@ -11,10 +14,13 @@ import { dayTone } from "./dayTone"
 import { MapLoadError } from "./MapLoadError"
 import { prefersReducedMotion } from "./markerDom"
 import { observeMapPadding } from "./padding"
+import { RouteLegend } from "./RouteLegend"
+import { RoutePresentation } from "./routePresentation"
 import { allStops, snapshotMapSpecs } from "./specs"
 
 export interface MapCanvasProps {
   snapshot: TripSnapshot
+  dayRoutes?: DayRoutesState
   peers?: PeerMaps
   preview?: Place | null
   onMapClick?: (event: MapEvents["click"]) => void
@@ -24,6 +30,7 @@ export interface MapCanvasProps {
 
 export function MapCanvas({
   snapshot,
+  dayRoutes,
   peers,
   preview,
   onMapClick,
@@ -31,11 +38,16 @@ export function MapCanvas({
   onReady,
 }: MapCanvasProps) {
   const { t } = useTranslation()
+  const lang = useLang()
   const theme = useTheme()
   const selectedStopId = useTripUi((s) => s.selectedStopId)
   const expandedStopId = useTripUi((s) => s.expandedStopId)
   const focusedDayId = useTripUi((s) => s.focusedDayId)
   const dragPreview = useTripUi((s) => s.dragPreview)
+  const activeDayId = useTripUi((s) => s.activeDayId)
+  const optimizePreview = useTripUi((s) => s.optimizePreview)
+  const [numberedPreview, setNumberedPreview] = useState<typeof optimizePreview>(null)
+  const [showDistance, setShowDistance] = useState(false)
   const host = useRef<HTMLDivElement>(null)
   const [adapter, setAdapter] = useState<MapAdapter | null>(null)
   const [failed, setFailed] = useState(false)
@@ -44,10 +56,66 @@ export function MapCanvas({
   const previousSnapshot = useRef(snapshot)
   const previousRoutes = useRef<RouteSpec[] | null>(null)
   const padding = useRef<MapPadding>({ top: 0, right: 0, bottom: 0, left: 0 })
+  const [legendPadding, setLegendPadding] = useState(padding.current)
   const previousSelection = useRef("")
   const previousFocus = useRef<string | null>(null)
-  const latest = useRef({ snapshot, theme, onMapClick, onRevealStop })
-  latest.current = { snapshot, theme, onMapClick, onRevealStop }
+  const latest = useRef({ snapshot, dayRoutes, theme, onMapClick, onRevealStop })
+  latest.current = { snapshot, dayRoutes, theme, onMapClick, onRevealStop }
+  const presentation = useMemo(() => (adapter ? new RoutePresentation(adapter) : null), [adapter])
+  const specOptions = useMemo(
+    () => ({
+      selectedStopId,
+      focusedDayId,
+      activeDayId,
+      hoveredStopId,
+      dragPreview,
+      optimizePreview,
+      previewNumbers: numberedPreview === optimizePreview || prefersReducedMotion(),
+      dayRoutes,
+      showDistance,
+      preview,
+      peers,
+      tone: dayTone,
+      dayLabel: (n: number) => t("common.dayN", { n }),
+      dayDistanceLabel: (label: string, total: { distanceM: number; estimate: boolean }) => {
+        const distance = formatDistance(lang, total.distanceM)
+        return t("route.dayDistance", {
+          day: label,
+          distance: total.estimate ? t("route.approximateDistance", { distance }) : distance,
+        })
+      },
+      peerLabel: (name: string, dragging: boolean) =>
+        t(dragging ? "a11y.draggedBy" : "a11y.selectedBy", { name }),
+      // Theme is a dependency because tones read the current CSS variables.
+      theme,
+    }),
+    [
+      selectedStopId,
+      focusedDayId,
+      activeDayId,
+      hoveredStopId,
+      dragPreview,
+      optimizePreview,
+      numberedPreview,
+      dayRoutes,
+      showDistance,
+      preview,
+      peers,
+      theme,
+      t,
+      lang,
+    ],
+  )
+  const specs = useMemo(() => snapshotMapSpecs(snapshot, specOptions), [snapshot, specOptions])
+
+  useEffect(() => {
+    if (!optimizePreview) return
+    const timer = setTimeout(
+      () => setNumberedPreview(optimizePreview),
+      prefersReducedMotion() ? 0 : 300,
+    )
+    return () => clearTimeout(timer)
+  }, [optimizePreview])
 
   useEffect(() => {
     const element = host.current
@@ -90,6 +158,7 @@ export function MapCanvas({
         scrollTimer = window.setTimeout(scroll, cssSpring.smooth.duration)
     }
     const stopEvents = [
+      map.on("viewChange", () => setShowDistance(map.getZoom() >= 13)),
       map.on("click", (event) => latest.current.onMapClick?.(event)),
       map.on("markerClick", markerClick),
       map.on("dayTagClick", ({ dayId }) => {
@@ -131,10 +200,13 @@ export function MapCanvas({
         if (disposed) return
         stopPadding = observeMapPadding(element, map, (value) => {
           padding.current = value
+          setLegendPadding(value)
         })
         previousSnapshot.current = latest.current.snapshot
-        const stops = allStops(latest.current.snapshot)
-        if (stops.length) map.flyTo({ bounds: stops }, { duration: 0 })
+        previousRoutes.current = null
+        const bounds = routeBounds(latest.current.snapshot, latest.current.dayRoutes)
+        if (bounds.length) map.flyTo({ bounds }, { duration: 0 })
+        setShowDistance(map.getZoom() >= 13)
         setAdapter(map)
         setFailed(false)
       })
@@ -164,62 +236,43 @@ export function MapCanvas({
   }, [adapter, onReady])
 
   useEffect(() => {
-    if (!adapter) return
+    if (!adapter || !presentation) return
     adapter.setTheme(theme)
-    const specs = snapshotMapSpecs(snapshot, {
-      selectedStopId,
-      focusedDayId,
-      hoveredStopId,
-      dragPreview,
-      preview,
-      peers,
-      tone: dayTone,
-      dayLabel: (n) => t("common.dayN", { n }),
-      peerLabel: (name, dragging) => t(dragging ? "a11y.draggedBy" : "a11y.selectedBy", { name }),
-    })
     adapter.setMarkers(specs.markers)
-    const previous = previousRoutes.current
     const previousStopIds = new Set(allStops(previousSnapshot.current).map((stop) => stop.id))
     const added = allStops(snapshot).filter((stop) => !previousStopIds.has(stop.id))
-    let revealLastSegment: string | undefined
-    if (added.length === 1 && previous) {
-      const addedStop = added[0]
-      if (addedStop) {
-        const day = snapshot.days.find((item) => item.id === addedStop.dayId)
-        const isLastStop = day?.stops.at(-1)?.id === addedStop.id
-        const previousDay = previousSnapshot.current.days.find(
-          (item) => item.id === addedStop.dayId,
-        )
-        const followsPreviousStop = day?.stops.at(-2)?.id === previousDay?.stops.at(-1)?.id
-        // A day with one place has no route yet; its first segment still grows on append.
-        const oldPaths = previous.find((route) => route.id === addedStop.dayId)?.paths ?? []
-        const newRoute = specs.routes.find((route) => route.id === addedStop.dayId)
-        if (
-          isLastStop &&
-          followsPreviousStop &&
-          newRoute &&
-          newRoute.paths.length === oldPaths.length + 1 &&
-          oldPaths.every(
-            (path, index) => JSON.stringify(path) === JSON.stringify(newRoute.paths[index]),
-          )
-        )
-          revealLastSegment = newRoute.id
-      }
-    }
-    adapter.setRoutes(specs.routes, { revealLastSegment })
-    previousRoutes.current = specs.routes.map((route) => structuredClone(route))
-  }, [
-    adapter,
-    snapshot,
-    theme,
-    t,
-    selectedStopId,
-    focusedDayId,
-    hoveredStopId,
-    dragPreview,
-    preview,
-    peers,
-  ])
+    const addedStop = added.length === 1 ? added[0] : undefined
+    const day = snapshot.days.find((item) => item.id === addedStop?.dayId)
+    const previousDay = previousSnapshot.current.days.find((item) => item.id === day?.id)
+    const appended =
+      day &&
+      previousDay &&
+      addedStop &&
+      previousRoutes.current &&
+      day.stops.length === previousDay.stops.length + 1 &&
+      day.stops.at(-1)?.id === addedStop.id &&
+      previousDay.stops.length >= 1 &&
+      previousDay.stops.every((stop, index) => stop.id === day.stops[index]?.id)
+    presentation.update(specs.routes, {
+      preview: optimizePreview,
+      reduced: prefersReducedMotion(),
+      revealLastSegment: appended ? day.id : undefined,
+      oldPreview: () =>
+        snapshotMapSpecs(snapshot, {
+          ...specOptions,
+          optimizePreview: optimizePreview
+            ? {
+                dayId: optimizePreview.dayId,
+                order:
+                  snapshot.days
+                    .find((item) => item.id === optimizePreview.dayId)
+                    ?.stops.map((stop) => stop.id) ?? [],
+              }
+            : null,
+        }).routes,
+    })
+    previousRoutes.current = specs.routes
+  }, [adapter, presentation, snapshot, theme, specs, specOptions, optimizePreview])
 
   useEffect(() => {
     if (!adapter || !host.current) return
@@ -259,10 +312,20 @@ export function MapCanvas({
     if (outside) {
       const siblings = snapshot.days.find((day) => day.id === last.dayId)?.stops ?? []
       const previous = siblings.at(-2)
-      adapter.flyTo(
-        { bounds: previous && added.length === 1 ? [previous, last] : added },
-        { duration: 600 },
+      const bounds = previous && added.length === 1 ? [previous, last] : added
+      const ids = new Set(bounds.map((stop) => stop.id))
+      const loaded = routeBounds(
+        {
+          ...snapshot,
+          pool: [],
+          days: snapshot.days.map((day) => ({
+            ...day,
+            stops: day.stops.filter((stop) => ids.has(stop.id)),
+          })),
+        },
+        latest.current.dayRoutes,
       )
+      adapter.flyTo({ bounds: loaded.length ? loaded : bounds }, { duration: 600 })
     }
     return () => {
       cancelAnimationFrame(frame)
@@ -289,13 +352,14 @@ export function MapCanvas({
     if (!adapter || focusedDayId === previousFocus.current) return
     previousFocus.current = focusedDayId
     if (!focusedDayId || adapter.isInteracting()) return
-    const day = latest.current.snapshot.days.find((item) => item.id === focusedDayId)
-    if (day?.stops.length) adapter.flyTo({ bounds: day.stops }, { duration: 600 })
+    const bounds = routeBounds(latest.current.snapshot, latest.current.dayRoutes, focusedDayId)
+    if (bounds.length) adapter.flyTo({ bounds }, { duration: 600 })
   }, [adapter, focusedDayId])
 
   return (
     <div className="absolute inset-0" data-testid="map-canvas">
       <div ref={host} className="absolute inset-0" />
+      {adapter && !failed && <RouteLegend routes={specs.routes} padding={legendPadding} />}
       {failed && (
         <MapLoadError
           onRetry={() => {

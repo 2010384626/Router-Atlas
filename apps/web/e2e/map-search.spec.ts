@@ -244,6 +244,8 @@ test("鼠标结果选择、键盘高亮、输入法与清除预览", async ({ pa
 test("拖动预览即时更新路线、Esc 还原、不提交文档；标记与卡片互相悬停", async ({ page }, info) => {
   await openTrip(page, info.testId)
   await page.getByTestId("dev-add-samples").click()
+  // M6 first replaces the initial schematic with the resolved sample path.
+  await expect(page.getByTestId("route-status")).toHaveAttribute("data-route-state", "mock")
   await page.getByTestId("map-fit-all").click()
   const initial = await state(page)
   const first = initial?.markers[0]

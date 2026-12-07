@@ -48,6 +48,7 @@ export interface TencentLineGeometry {
   id: string
   styleId: string
   paths: TencentLatLng[][]
+  rank?: number
 }
 
 export interface TencentLineStyleOptions {
@@ -57,6 +58,8 @@ export interface TencentLineStyleOptions {
   borderWidth: number
   lineCap: "round"
   showArrow: boolean
+  dashArray: [number, number]
+  arrowOptions?: { width: number; height: number; space: number; animSpeed: number }
 }
 
 export interface TencentPolylineOptions {

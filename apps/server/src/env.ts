@@ -32,6 +32,11 @@ const EnvSchema = z
     GEO_DAILY_LIMIT_SUGGEST: z.coerce.number().int().nonnegative().default(800),
     GEO_DAILY_LIMIT_REVERSE: z.coerce.number().int().nonnegative().default(800),
     GEO_DAILY_LIMIT_MATRIX_PAIRS: z.coerce.number().int().nonnegative().default(4000),
+    GEO_DAILY_LIMIT_ROUTE_DRIVING: z.coerce.number().int().nonnegative().default(200),
+    GEO_DAILY_LIMIT_ROUTE_WALKING: z.coerce.number().int().nonnegative().default(200),
+    GEO_DAILY_LIMIT_ROUTE_BICYCLING: z.coerce.number().int().nonnegative().default(200),
+    GEO_ROUTE_QPS: z.coerce.number().positive().max(1000).default(1),
+    GEO_ROUTE_CONCURRENCY: z.coerce.number().int().min(1).max(100).default(2),
   })
   .superRefine((value, ctx) => {
     if (value.GEO_PROVIDER === "tencent" && !value.TENCENT_WS_KEY) {

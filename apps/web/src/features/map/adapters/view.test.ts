@@ -70,9 +70,17 @@ describe("padded map view", () => {
 
 describe("route interpolation", () => {
   const tone = { fill: "fill", on: "on", edge: "edge" }
-  const a: RouteSpec = { id: "day-a", tone, paths: [[center, { lat: 31, lng: 104 }]] }
+  const a: RouteSpec = {
+    id: "day-a:preview",
+    dayId: "day-a",
+    kind: "schematic",
+    tone,
+    paths: [[center, { lat: 31, lng: 104 }]],
+  }
   const b: RouteSpec = {
-    id: "day-a",
+    id: "day-a:preview",
+    dayId: "day-a",
+    kind: "schematic",
     tone,
     paths: [
       [{ lat: 30, lng: 103 }, center, { lat: 31, lng: 105 }],
@@ -92,6 +100,13 @@ describe("route interpolation", () => {
     expect(interpolateRoutes([a], [b], 1)).toEqual([b])
     expect(interpolateRoutes([b], [a], 0.5)[0]?.paths).toHaveLength(2)
     expect(interpolateRoutes([b], [a], 1)).toEqual([a])
+  })
+
+  it("never interpolates road, mock or connector shapes", () => {
+    for (const kind of ["road", "mock", "connector"] as const) {
+      const road = { ...b, kind }
+      expect(interpolateRoutes([a], [road], 0.5)).toEqual([road])
+    }
   })
 
   it("handles a route appearing or disappearing without invalid points", () => {

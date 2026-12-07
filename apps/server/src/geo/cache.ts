@@ -1,18 +1,23 @@
-import type { LatLng, TravelMode } from "@route-atlas/core"
-import { eq } from "drizzle-orm"
+import { type LatLng, type PathLeg, PathLegSchema, type TravelMode } from "@route-atlas/core"
+import { and, eq, like, lte } from "drizzle-orm"
 import type { ServerDatabase } from "../db/client"
 import { geoCache, legCache } from "../db/schema"
 import type { Cell, SuggestOptions } from "./provider"
 
 const DAY = 24 * 60 * 60 * 1_000
-export const GEO_TTL = { suggest: 7 * DAY, reverse: 30 * DAY, leg: 30 * DAY, regions: 7 * DAY }
+export const GEO_TTL = { suggest: 7 * DAY, reverse: 30 * DAY, regions: 7 * DAY }
+export const ROUTE_POLICY_VERSION = "v1:recommended"
+export const ROUTE_MEMORY_BYTES = 16 * 1024 * 1024
 
-export function coordinateKey(point: LatLng): string {
-  return `${point.lat.toFixed(5)},${point.lng.toFixed(5)}`
+export function routeTtl(mode: TravelMode): number {
+  return mode === "driving" ? 15 * 60 * 1000 : DAY
+}
+
+export function coordinateKey(point: LatLng, precision = 5): string {
+  return `${point.lat.toFixed(precision)},${point.lng.toFixed(precision)}`
 }
 
 export function suggestKey(q: string, opts: SuggestOptions = {}): string {
-  // Nearby location changes the ordering; do not share those results between different locations.
   return `suggest:${JSON.stringify([
     q.trim().toLowerCase(),
     opts.region?.trim().toLowerCase() ?? "",
@@ -20,47 +25,72 @@ export function suggestKey(q: string, opts: SuggestOptions = {}): string {
   ])}`
 }
 
+/** v2 deliberately never reads M4's thirty-day matrix values. */
 export function legKey(mode: TravelMode, from: LatLng, to: LatLng): string {
-  return `${mode}:${coordinateKey(from)}:${coordinateKey(to)}`
+  return `matrix:v2:${mode}:${coordinateKey(from)}:${coordinateKey(to)}`
 }
 
+export function pathKey(mode: TravelMode, from: LatLng, to: LatLng): string {
+  return `route-path:${ROUTE_POLICY_VERSION}:${mode}:${coordinateKey(from, 6)}:${coordinateKey(to, 6)}`
+}
+
+export type AvailablePathLeg = Exclude<PathLeg, { geometrySource: "unavailable" }>
 interface MemoryEntry {
   value: unknown
   expiresAt: number
+  bytes: number
 }
 
-/** One shared LRU budget for both tables; persisted entries survive process restarts. */
+export function validCell(value: Cell): boolean {
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    Number.isFinite(value.distanceM) &&
+    value.distanceM >= 0 &&
+    value.distanceM < 2_147_483_647 &&
+    Number.isFinite(value.durationS) &&
+    value.durationS >= 0 &&
+    value.durationS < 2_147_483_647
+  )
+}
+
+/** Both tables share 500 entries AND a 16 MiB serialized budget; SQLite remains authoritative. */
 export class GeoCache {
   private readonly memory = new Map<string, MemoryEntry>()
+  private memoryBytes = 0
+  private lastCleanup = Number.NEGATIVE_INFINITY
 
   constructor(
     private readonly database: ServerDatabase,
     private readonly namespace: string,
     private readonly now: () => number = Date.now,
     private readonly capacity = 500,
+    private readonly maxBytes = ROUTE_MEMORY_BYTES,
   ) {}
 
   get<T>(key: string): T | undefined {
+    this.cleanupPaths()
     const fullKey = `${this.namespace}:${key}`
     const found = this.memoryGet<T>(fullKey)
     if (found !== undefined) return found
     const row = this.database.db.select().from(geoCache).where(eq(geoCache.key, fullKey)).get()
     if (!row) return undefined
     if (row.expiresAt <= this.now()) {
-      this.database.db.delete(geoCache).where(eq(geoCache.key, fullKey)).run()
+      this.remove(key)
       return undefined
     }
     try {
       const value: T = JSON.parse(row.payload)
-      this.remember(fullKey, value, row.expiresAt)
+      this.remember(fullKey, value, row.expiresAt, Buffer.byteLength(row.payload))
       return value
     } catch {
-      this.database.db.delete(geoCache).where(eq(geoCache.key, fullKey)).run()
+      this.remove(key)
       return undefined
     }
   }
 
   set<T>(key: string, value: T, ttl: number): void {
+    this.cleanupPaths()
     const fullKey = `${this.namespace}:${key}`
     const expiresAt = this.now() + ttl
     const payload = JSON.stringify(value)
@@ -69,7 +99,29 @@ export class GeoCache {
       .values({ key: fullKey, payload, expiresAt })
       .onConflictDoUpdate({ target: geoCache.key, set: { payload, expiresAt } })
       .run()
-    this.remember(fullKey, value, expiresAt)
+    this.remember(fullKey, value, expiresAt, Buffer.byteLength(payload))
+  }
+
+  getPath(key: string): AvailablePathLeg | undefined {
+    const value = this.get<unknown>(key)
+    if (value === undefined) return undefined
+    const parsed = PathLegSchema.safeParse(value)
+    if (
+      !parsed.success ||
+      parsed.data.geometrySource === "unavailable" ||
+      parsed.data.expiresAt <= this.now() ||
+      parsed.data.geometrySource !== (this.namespace === "tencent" ? "road" : "mock")
+    ) {
+      this.remove(key)
+      return undefined
+    }
+    return parsed.data
+  }
+
+  setPath(key: string, value: AvailablePathLeg): void {
+    PathLegSchema.parse(value)
+    if (value.expiresAt <= this.now()) return
+    this.set(key, value, value.expiresAt - this.now())
   }
 
   getLeg(key: string): Cell | undefined {
@@ -79,46 +131,81 @@ export class GeoCache {
     if (found !== undefined) return found
     const row = this.database.db.select().from(legCache).where(eq(legCache.key, fullKey)).get()
     if (!row) return undefined
-    if (row.expiresAt <= this.now()) {
+    const value = { distanceM: row.distanceM, durationS: row.durationS }
+    if (row.expiresAt <= this.now() || !validCell(value)) {
       this.database.db.delete(legCache).where(eq(legCache.key, fullKey)).run()
       return undefined
     }
-    const value = { distanceM: row.distanceM, durationS: row.durationS }
     this.remember(memoryKey, value, row.expiresAt)
     return value
   }
 
   setLeg(key: string, cell: Cell): void {
+    if (!validCell(cell)) return
     const fullKey = `${this.namespace}:${key}`
-    const value = {
-      distanceM: Math.round(cell.distanceM),
-      durationS: Math.round(cell.durationS),
-      expiresAt: this.now() + GEO_TTL.leg,
-    }
+    const mode = key.split(":")[2] as TravelMode
+    const value = { distanceM: Math.round(cell.distanceM), durationS: Math.round(cell.durationS) }
+    const expiresAt = this.now() + routeTtl(mode)
     this.database.db
       .insert(legCache)
-      .values({ key: fullKey, ...value })
-      .onConflictDoUpdate({ target: legCache.key, set: value })
+      .values({ key: fullKey, ...value, expiresAt })
+      .onConflictDoUpdate({ target: legCache.key, set: { ...value, expiresAt } })
       .run()
-    this.remember(`leg:${fullKey}`, cell, value.expiresAt)
+    this.remember(`leg:${fullKey}`, value, expiresAt)
+  }
+
+  /** Lazy periodic sweep avoids a background timer retaining a closed test database. */
+  cleanupPaths(): void {
+    const now = this.now()
+    if (now - this.lastCleanup < 60_000) return
+    this.lastCleanup = now
+    this.database.db
+      .delete(geoCache)
+      .where(
+        and(like(geoCache.key, `${this.namespace}:route-path:%`), lte(geoCache.expiresAt, now)),
+      )
+      .run()
+    for (const [key, entry] of this.memory) {
+      if (entry.expiresAt <= now) this.forget(key)
+    }
+  }
+
+  private remove(key: string): void {
+    const fullKey = `${this.namespace}:${key}`
+    this.forget(fullKey)
+    this.database.db.delete(geoCache).where(eq(geoCache.key, fullKey)).run()
+  }
+
+  private forget(key: string): void {
+    const entry = this.memory.get(key)
+    if (entry) this.memoryBytes -= entry.bytes
+    this.memory.delete(key)
   }
 
   private memoryGet<T>(key: string): T | undefined {
     const entry = this.memory.get(key)
     if (!entry) return undefined
-    this.memory.delete(key)
+    this.forget(key)
     if (entry.expiresAt <= this.now()) return undefined
     this.memory.set(key, entry)
+    this.memoryBytes += entry.bytes
     return entry.value as T
   }
 
-  private remember(key: string, value: unknown, expiresAt: number): void {
-    this.memory.delete(key)
-    this.memory.set(key, { value, expiresAt })
-    while (this.memory.size > this.capacity) {
+  private remember(
+    key: string,
+    value: unknown,
+    expiresAt: number,
+    bytes = Buffer.byteLength(JSON.stringify(value)),
+  ): void {
+    this.forget(key)
+    if (bytes > this.maxBytes) return
+    this.memory.set(key, { value, expiresAt, bytes })
+    this.memoryBytes += bytes
+    while (this.memory.size > this.capacity || this.memoryBytes > this.maxBytes) {
       const oldest = this.memory.keys().next().value
       if (oldest === undefined) break
-      this.memory.delete(oldest)
+      this.forget(oldest)
     }
   }
 }

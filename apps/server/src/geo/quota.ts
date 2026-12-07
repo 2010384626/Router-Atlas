@@ -1,10 +1,16 @@
-import { and, eq } from "drizzle-orm"
 import type { ServerDatabase } from "../db/client"
 import { apiUsage } from "../db/schema"
 import { QuotaExceeded } from "./provider"
 
-export type QuotaService = "suggest" | "reverse" | "matrix"
-export type QuotaLimits = Record<QuotaService, number>
+export type QuotaService =
+  | "suggest"
+  | "reverse"
+  | "matrix"
+  | "route:driving"
+  | "route:walking"
+  | "route:bicycling"
+export type QuotaLimits = Record<"suggest" | "reverse" | "matrix", number> &
+  Partial<Record<`route:${"driving" | "walking" | "bicycling"}`, number>>
 
 /** UTC+8 has no daylight-saving changes; never use the server's local timezone. */
 export function shanghaiDay(timestamp: number): string {
@@ -21,20 +27,18 @@ export class GeoQuota {
   /** Reserve before each actual upstream attempt, including the one allowed retry. */
   consume(service: QuotaService, units = 1): void {
     const day = shanghaiDay(this.now())
-    const limit = this.limits[service]
-    this.database.db.transaction((tx) => {
-      const previous = tx
-        .select()
-        .from(apiUsage)
-        .where(and(eq(apiUsage.day, day), eq(apiUsage.service, service)))
-        .get()
-      const count = (previous?.count ?? 0) + units
-      if (count > limit) throw new QuotaExceeded()
-      tx.insert(apiUsage)
-        .values({ day, service, count })
-        .onConflictDoUpdate({ target: [apiUsage.day, apiUsage.service], set: { count } })
-        .run()
-    })
+    const limit = this.limits[service] ?? 0
+    if (!Number.isSafeInteger(units) || units < 1) throw new Error("Invalid quota reservation")
+    if (units > limit) throw new QuotaExceeded()
+    // A conditional upsert is one atomic SQLite statement, also across process connections.
+    const result = this.database.sqlite
+      .prepare(`
+      INSERT INTO api_usage (day, service, count) VALUES (?, ?, ?)
+      ON CONFLICT(day, service) DO UPDATE SET count = api_usage.count + excluded.count
+      WHERE api_usage.count + excluded.count <= ?
+    `)
+      .run(day, service, units, limit)
+    if (result.changes !== 1) throw new QuotaExceeded()
   }
 
   /** Persist the 121 circuit breaker so restarting the process does not spend more quota. */
@@ -42,10 +46,10 @@ export class GeoQuota {
     const day = shanghaiDay(this.now())
     this.database.db
       .insert(apiUsage)
-      .values({ day, service, count: this.limits[service] })
+      .values({ day, service, count: this.limits[service] ?? 0 })
       .onConflictDoUpdate({
         target: [apiUsage.day, apiUsage.service],
-        set: { count: this.limits[service] },
+        set: { count: this.limits[service] ?? 0 },
       })
       .run()
   }

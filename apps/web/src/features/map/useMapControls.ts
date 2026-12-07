@@ -1,13 +1,18 @@
 import type { TripSnapshot } from "@route-atlas/core"
 import { useEffect, useRef } from "react"
 import { notify } from "@/components/ui/toaster"
+import { routeBounds } from "@/features/route/model"
+import type { DayRoutesState } from "@/features/route/types"
 import { useTripUi } from "@/features/trip/uiStore"
 import { i18n } from "@/lib/i18n"
 import { browserPositionToGcj02 } from "./adapters/geolocation"
 import type { MapAdapter } from "./adapters/types"
-import { allStops } from "./specs"
 
-export function useMapControls(adapter: MapAdapter | null, snapshot: TripSnapshot) {
+export function useMapControls(
+  adapter: MapAdapter | null,
+  snapshot: TripSnapshot,
+  dayRoutes?: DayRoutesState,
+) {
   const generation = useRef(0)
   useEffect(() => {
     if (!adapter) return
@@ -20,8 +25,8 @@ export function useMapControls(adapter: MapAdapter | null, snapshot: TripSnapsho
     onZoomOut: () => adapter?.flyTo({ zoom: adapter.getZoom() - 1 }, { duration: 600 }),
     onFitAll: () => {
       useTripUi.getState().setFocusDay(null)
-      const stops = allStops(snapshot)
-      if (stops.length) adapter?.flyTo({ bounds: stops }, { duration: 600 })
+      const bounds = routeBounds(snapshot, dayRoutes)
+      if (bounds.length) adapter?.flyTo({ bounds }, { duration: 600 })
     },
     onLocate: () => {
       if (!adapter) return

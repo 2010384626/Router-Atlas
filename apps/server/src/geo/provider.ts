@@ -6,6 +6,14 @@ export interface Cell {
   durationS: number
 }
 
+export interface RouteResult extends Cell {
+  path: LatLng[]
+}
+
+export interface RouteOptions {
+  signal?: AbortSignal
+}
+
 export interface SuggestOptions {
   region?: string
   near?: LatLng
@@ -17,6 +25,7 @@ export interface GeoProvider {
   reverse(point: LatLng): Promise<Place>
   matrix(mode: TravelMode, from: LatLng[], to: LatLng[]): Promise<Cell[][]>
   regions(q: string): Promise<Region[]>
+  route(mode: TravelMode, from: LatLng, to: LatLng, opts?: RouteOptions): Promise<RouteResult>
 }
 
 export class QuotaExceeded extends ApiError {
@@ -28,6 +37,13 @@ export class QuotaExceeded extends ApiError {
 export class UpstreamError extends ApiError {
   constructor() {
     super(503, "UPSTREAM_ERROR", "The geographic service is unavailable")
+  }
+}
+
+/** Expected inability to plan this pair, distinct from malformed/upstream responses. */
+export class NoRoute extends Error {
+  constructor() {
+    super("No route available for this pair")
   }
 }
 

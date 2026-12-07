@@ -55,7 +55,11 @@ export function playFlip(
   root: HTMLElement,
   before: Map<string, number>,
   running: Set<Animation>,
-  { exclude, animate }: { exclude?: string | null; animate: boolean },
+  {
+    exclude,
+    animate,
+    stagger = false,
+  }: { exclude?: string | null; animate: boolean; stagger?: boolean },
 ) {
   cancelFlip(running)
   const elements = [...root.querySelectorAll<HTMLElement>("[data-flip]")]
@@ -77,10 +81,15 @@ export function playFlip(
     const dy = from - (el.getBoundingClientRect().top - rootTop)
     if (Math.abs(dy) >= 1) moves.push([el, dy])
   }
-  for (const [el, dy] of moves) {
+  for (const [index, [el, dy]] of moves.entries()) {
     const animation = el.animate(
       [{ transform: `translate3d(0, ${dy}px, 0)` }, { transform: "translate3d(0, 0, 0)" }],
-      { duration: cssSpring.smooth.duration, easing: cssSpring.smooth.easing },
+      {
+        duration: cssSpring.smooth.duration,
+        easing: cssSpring.smooth.easing,
+        delay: stagger ? Math.min(index * 30, 300) : 0,
+        fill: "backwards",
+      },
     )
     running.add(animation)
     const done = () => running.delete(animation)

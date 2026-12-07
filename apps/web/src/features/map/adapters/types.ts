@@ -26,6 +26,8 @@ export interface MarkerSpec {
 
 export interface RouteSpec {
   id: string
+  dayId: string
+  kind: "road" | "schematic" | "connector" | "mock"
   tone: DayTone
   dimmed?: boolean
   arrows?: boolean

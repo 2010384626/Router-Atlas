@@ -61,6 +61,8 @@ export interface StopCardProps {
   draggingBy?: PeerInfo | null
   /** 只读角色：不显示手柄、更多菜单，备注不可编辑 */
   readOnly?: boolean
+  /** Order preview freezes structural edits, but notes and navigation stay available. */
+  structureLocked?: boolean
   /** 被拿起的样子（放大 1.02、--shadow-drag、--surface 底、旋转 1°）：拖拽浮层与 /dev/kit 用 */
   lifted?: boolean
   /** 正被拖动：原位只剩同高的虚线占位框（内容隐藏但留在原处，键盘焦点不丢） */
@@ -107,6 +109,7 @@ export const StopCard = memo(function StopCard({
   peer,
   draggingBy,
   readOnly = false,
+  structureLocked = false,
   lifted = false,
   placeholder = false,
   first = false,
@@ -197,6 +200,7 @@ export const StopCard = memo(function StopCard({
               {...handleListeners}
               aria-label={t("a11y.dragHandle", { name: stop.name })}
               data-testid="stop-card-handle"
+              disabled={structureLocked}
               className={cn(
                 "relative z-1 mr-2 grid h-8 w-4 shrink-0 cursor-grab touch-none place-items-center rounded-sm text-ink-3",
                 "before:absolute before:inset-y-0 before:-inset-x-2",
@@ -253,6 +257,7 @@ export const StopCard = memo(function StopCard({
             {!readOnly && (
               <StopMenu
                 visible={selected || lifted}
+                structureLocked={structureLocked}
                 moveTargets={moveTargets}
                 currentTargetId={groupId}
                 onMoveTo={(targetId) => handlers?.moveStopTo?.(stop.id, targetId)}
@@ -286,6 +291,7 @@ export const StopCard = memo(function StopCard({
                   <LockRow
                     label={t("itinerary.keepStart")}
                     checked={lockStart}
+                    disabled={structureLocked}
                     onCheckedChange={(value) => handlers?.setDayLock?.(group, "start", value)}
                     testId="stop-card-lock-start"
                   />
@@ -294,6 +300,7 @@ export const StopCard = memo(function StopCard({
                   <LockRow
                     label={t("itinerary.keepEnd")}
                     checked={lockEnd}
+                    disabled={structureLocked}
                     onCheckedChange={(value) => handlers?.setDayLock?.(group, "end", value)}
                     testId="stop-card-lock-end"
                   />
@@ -329,7 +336,7 @@ export const DraggableStopCard = memo(function DraggableStopCard(props: StopCard
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, isDragging } = useDraggable({
     id: props.stop.id,
     data: { groupId: props.groupId },
-    disabled: props.readOnly,
+    disabled: props.readOnly || props.structureLocked,
     attributes: { roleDescription: t("a11y.dragRole") },
   })
   return (
@@ -402,6 +409,7 @@ export function StopIndexBadge({
 
 function StopMenu({
   visible,
+  structureLocked,
   moveTargets,
   currentTargetId,
   onMoveTo,
@@ -409,6 +417,7 @@ function StopMenu({
   onDelete,
 }: {
   visible: boolean
+  structureLocked: boolean
   moveTargets?: MoveTarget[]
   currentTargetId?: string
   onMoveTo: (targetId: string) => void
@@ -453,7 +462,7 @@ function StopMenu({
                   key={target.id}
                   data-testid={`stop-menu-move-${target.id}`}
                   icon={<TargetDot color={target.color} />}
-                  disabled={target.id === currentTargetId || target.disabled}
+                  disabled={structureLocked || target.id === currentTargetId || target.disabled}
                   onClick={() => onMoveTo(target.id)}
                 >
                   {target.label}
@@ -475,6 +484,7 @@ function StopMenu({
         <DropdownMenuSeparator />
         <DropdownMenuItem
           data-testid="stop-menu-delete"
+          disabled={structureLocked}
           icon={<Trash2 />}
           variant="danger"
           onClick={onDelete}
@@ -589,11 +599,13 @@ function NoteField({
 function LockRow({
   label,
   checked,
+  disabled,
   onCheckedChange,
   testId,
 }: {
   label: string
   checked: boolean
+  disabled?: boolean
   onCheckedChange?: (value: boolean) => void
   testId: string
 }) {
@@ -608,7 +620,12 @@ function LockRow({
       <span id={labelId} className="flex-1">
         {label}
       </span>
-      <Switch checked={checked} onCheckedChange={onCheckedChange} aria-labelledby={labelId} />
+      <Switch
+        disabled={disabled}
+        checked={checked}
+        onCheckedChange={onCheckedChange}
+        aria-labelledby={labelId}
+      />
     </label>
   )
 }

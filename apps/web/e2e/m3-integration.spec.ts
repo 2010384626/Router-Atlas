@@ -52,7 +52,8 @@ test("空白地图点选取消日期聚焦，点击站点标记会关闭点选�
   await page.getByTestId("map-marker-button").first().click()
   await expect(page.getByTestId("map-click-popover")).toHaveCount(0)
   await expect(page.getByTestId("stop-card-note").first()).toBeVisible()
-  await expect.poll(() => page.evaluate(() => window.__raMap?.routes[0]?.arrows)).toBe(false)
+  // M6 keeps the active day's valid road/sample arrows after focus is cleared.
+  await expect.poll(() => page.evaluate(() => window.__raMap?.routes[0]?.arrows)).toBe(true)
 })
 
 test("批量超出剩余容量时保留全部选择，调整后可确认并一步撤销", async ({ page }, info) => {

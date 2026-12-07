@@ -190,7 +190,9 @@ const init = { center: { lat: 30.66, lng: 104.06 }, zoom: 12, theme: "light" as 
 const config = { key: "unit-test-key", lightStyle: "style1", darkStyle: "style2" }
 const tone = { fill: "#1D9BF0", on: "#0F1222", edge: "#0B6FB8" }
 const route: RouteSpec = {
-  id: "day-1",
+  id: "day-1:a:b:schematic",
+  dayId: "day-1",
+  kind: "schematic",
   tone,
   paths: [
     [
@@ -244,6 +246,7 @@ beforeEach(() => {
   vi.stubGlobal("window", fakeWindow)
   vi.stubGlobal("Element", FakeElement)
   vi.stubGlobal("document", { createElement: () => new FakeElement(), head: new FakeElement() })
+  vi.stubGlobal("getComputedStyle", () => ({ getPropertyValue: () => "#666C86" }))
   vi.stubGlobal("performance", { now: () => clock })
   vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
     frames.set(++frameId, callback)
@@ -392,9 +395,59 @@ describe("Tencent API boundary", () => {
     expect(tencentLineColor("rgb(29, 155, 240)", true)).toBe("rgba(29,155,240,0.3)")
   })
 
+  it("renders independently ranked solid, dashed and neutral dotted groups with static native arrows", async () => {
+    const { adapter, line } = await mount()
+    const road: RouteSpec = { ...route, id: "road", kind: "road", arrows: true }
+    const mock: RouteSpec = { ...road, id: "mock", kind: "mock" }
+    const connector: RouteSpec = { ...route, id: "link", kind: "connector", arrows: true }
+    adapter.setRoutes([road, mock, route, connector, { ...road, id: "dim", dimmed: true }])
+    frameAt(200)
+    for (const id of ["road", "mock"])
+      expect(line.styles[id]).toMatchObject({
+        options: {
+          width: 5,
+          borderWidth: 1,
+          dashArray: [0, 0],
+          showArrow: true,
+          arrowOptions: { width: 4, height: 4, space: 76, animSpeed: 0 },
+        },
+      })
+    expect(line.styles[route.id]).toMatchObject({
+      options: { width: 4, dashArray: [8, 8], showArrow: false },
+    })
+    expect(line.styles.link).toMatchObject({
+      options: { width: 2, color: "#666C86", borderWidth: 0, dashArray: [2, 6], showArrow: false },
+    })
+    expect(line.styles.dim).toMatchObject({
+      options: { width: 4, showArrow: false, color: "rgba(29,155,240,0.3)" },
+    })
+    expect(line.geometries.find((geometry) => geometry.id === "dim")?.rank).toBe(0)
+    expect(line.geometries.find((geometry) => geometry.id === "road")?.rank).toBe(1)
+    adapter.setTheme("dark")
+    adapter.setRoutes([{ ...road, tone: { ...tone, edge: "#4DB8FF" } }])
+    expect(line.styles.road).toMatchObject({ options: { showArrow: true, borderColor: "#4DB8FF" } })
+  })
+
+  it("fades returned road paths for 200ms without changing or rebuilding their coordinates", async () => {
+    const { adapter, line } = await mount()
+    adapter.setRoutes([route])
+    const road: RouteSpec = { ...route, id: "road", kind: "road", arrows: true }
+    adapter.setRoutes([road])
+    const geometry = line.geometries
+    expect(line.styles.road).toMatchObject({ options: { color: "rgba(29,155,240,0)" } })
+    frameAt(100)
+    expect(line.geometries).toBe(geometry)
+    expect(
+      line.geometries[0]?.paths[0]?.map((p) => ({ lat: p.getLat(), lng: p.getLng() })),
+    ).toEqual(road.paths[0])
+    frameAt(200)
+    expect(line.styles.road).toMatchObject({ options: { color: tone.fill } })
+    expect(frames.size).toBe(0)
+  })
+
   it("draws the first appended arc gradually and does not restart it on a theme update", async () => {
     const { adapter, line } = await mount()
-    adapter.setRoutes([route], { revealLastSegment: route.id })
+    adapter.setRoutes([route], { revealLastSegment: route.dayId })
     expect(line.geometries).toHaveLength(0)
     frameAt(120)
     const partial = line.geometries[0]?.paths[0]?.at(-1)?.getLat()
@@ -424,7 +477,7 @@ describe("Tencent API boundary", () => {
   it("skips route and map movement animation for reduced motion", async () => {
     const { adapter, line } = await mount()
     motion.reduced = true
-    adapter.setRoutes([route], { revealLastSegment: route.id })
+    adapter.setRoutes([route], { revealLastSegment: route.dayId })
     await adapter.animateRoutesTo([route], { duration: 700 })
     adapter.flyTo({ center: { lat: 31, lng: 105 } })
     expect(adapter.getCenter()).toEqual({ lat: 31, lng: 105 })

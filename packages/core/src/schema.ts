@@ -35,6 +35,9 @@ export const API_LIMITS = {
   /** /route/legs 的点数 */
   legsPointsMin: 2,
   legsPointsMax: 41,
+  /** /route/path: preserve full geometry, never truncate an oversized segment */
+  pathGeometryPointsMax: 50_000,
+  pathResponseBytesMax: 4 * 1024 * 1024,
   /** /route/optimize 的点数 */
   optimizePointsMin: 3,
   optimizePointsMax: 40,
@@ -273,6 +276,51 @@ export type Leg = z.infer<typeof LegSchema>
 /** POST /route/legs 的响应：legs.length = points.length - 1 */
 export const LegsResponseSchema = z.object({ legs: z.array(LegSchema) })
 export type LegsResponse = z.infer<typeof LegsResponseSchema>
+
+/** POST /route/path uses the same ordered adjacent-pair input as /route/legs. */
+export const PathBodySchema = LegsBodySchema
+export type PathBody = z.infer<typeof PathBodySchema>
+
+const PathPointSchema = LatLngSchema.refine(
+  (point) =>
+    point.lat === Number(point.lat.toFixed(6)) && point.lng === Number(point.lng.toFixed(6)),
+  "path coordinates must use at most six decimal places",
+)
+const PathGeometrySchema = RouteTotalsSchema.extend({
+  path: z.array(PathPointSchema).min(2).max(API_LIMITS.pathGeometryPointsMax),
+  fetchedAt: z.number().nonnegative(),
+  expiresAt: z.number().nonnegative(),
+})
+
+/** Geometry and totals are one planning result; unavailable legs never contain fake roads. */
+export const PathLegSchema = z
+  .discriminatedUnion("geometrySource", [
+    PathGeometrySchema.extend({ geometrySource: z.literal("road"), source: z.literal("road") }),
+    PathGeometrySchema.extend({
+      geometrySource: z.literal("mock"),
+      source: z.literal("estimate"),
+    }),
+    RouteTotalsSchema.extend({
+      geometrySource: z.literal("unavailable"),
+      path: z.null(),
+      source: LegSourceSchema,
+      reason: z.enum(["quota", "no_route", "upstream"]),
+    }),
+  ])
+  .refine(
+    (leg) => leg.geometrySource === "unavailable" || leg.fetchedAt < leg.expiresAt,
+    "fetchedAt must precede expiresAt",
+  )
+export type PathLeg = z.infer<typeof PathLegSchema>
+
+/** One item for every adjacent directed pair, including unavailable items. */
+export const PathResponseSchema = z.object({
+  legs: z
+    .array(PathLegSchema)
+    .min(1)
+    .max(API_LIMITS.legsPointsMax - 1),
+})
+export type PathResponse = z.infer<typeof PathResponseSchema>
 
 /** POST /route/optimize：当前顺序的 3–40 个点，id 不能重复 */
 export const OptimizeBodySchema = z.object({

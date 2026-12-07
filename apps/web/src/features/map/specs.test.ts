@@ -1,5 +1,8 @@
 import { addDay, addStop, createTripDoc, POOL, toSnapshot } from "@route-atlas/core"
+import { QueryClient } from "@tanstack/react-query"
 import { describe, expect, it } from "vitest"
+import { deriveDayRoute, type PathCacheEntry, pathKey } from "@/features/route/model"
+import { day, pointA, pointB, pointC, road, trip } from "@/features/route/testFixtures"
 import { type MapSpecOptions, snapshotMapSpecs } from "./specs"
 
 const options: MapSpecOptions = {
@@ -40,6 +43,110 @@ function fixture() {
   return { doc, first, a, b, pool }
 }
 
+describe("M6 road specs", () => {
+  function loaded() {
+    const client = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } })
+    const current = day()
+    client.setQueryData<PathCacheEntry>(pathKey("driving", pointA, pointB), {
+      leg: road(pointA, pointB, 1_000),
+    })
+    client.setQueryData<PathCacheEntry>(pathKey("driving", pointB, pointC), {
+      leg: road(pointB, pointC, 1_000),
+    })
+    const state = deriveDayRoute(client, "trip", current, {
+      now: 1_000,
+      preview: false,
+      loading: false,
+      offline: false,
+      target: true,
+      blocked: false,
+      quota: false,
+    })
+    client.clear()
+    return { snapshot: trip([current, day("two", [pointC, pointA])]), state }
+  }
+
+  it("keeps active day arrows without focus, dims only other routes and uses shared totals in tags", () => {
+    const { snapshot, state } = loaded()
+    const specs = snapshotMapSpecs(snapshot, {
+      ...options,
+      dayRoutes: { days: { one: state }, targetDayId: "one" },
+      showDistance: true,
+      dayDistanceLabel: (label, total) => `${label}: ${total.distanceM}`,
+    })
+    expect(
+      specs.routes
+        .filter((route) => route.dayId === "one")
+        .every((route) => route.kind === "road" && route.arrows && !route.dimmed),
+    ).toBe(true)
+    expect(
+      specs.routes
+        .filter((route) => route.dayId === "two")
+        .every((route) => route.kind === "schematic" && !route.arrows && route.dimmed),
+    ).toBe(true)
+    expect(specs.markers.every((marker) => !marker.dimmed)).toBe(true)
+    expect(specs.markers[0]?.dayTag).toBe("Day 1: 1000")
+    expect(specs.routes[0]?.paths[0]).toBe(state.legs[0]?.leg.path)
+  })
+
+  it("refuses outdated order, coordinates and mode even if handed a late route state", () => {
+    const { snapshot, state } = loaded()
+    const current = snapshot.days[0]
+    if (!current) throw new Error("Missing day")
+    const changedDays = [
+      { ...current, stops: [...current.stops].reverse() },
+      { ...current, mode: "walking" as const },
+      { ...current, stops: current.stops.map((stop) => ({ ...stop, lat: stop.lat + 0.01 })) },
+    ]
+    for (const changed of changedDays) {
+      const specs = snapshotMapSpecs(trip([changed]), {
+        ...options,
+        dayRoutes: { days: { one: state }, targetDayId: "one" },
+      })
+      expect(specs.routes.every((route) => route.kind === "schematic" && !route.arrows)).toBe(true)
+    }
+  })
+
+  it("uses separated neutral connectors without pulling road ends to markers or drawing stale arrows", () => {
+    const { snapshot, state } = loaded()
+    const first = state.legs[0]
+    if (!first?.leg.path) throw new Error("Missing road")
+    const shifted = { lat: pointA.lat + 0.001, lng: pointA.lng }
+    first.leg.path[0] = shifted
+    first.stale = true
+    const specs = snapshotMapSpecs(snapshot, {
+      ...options,
+      dayRoutes: { days: { one: state }, targetDayId: "one" },
+    })
+    expect(specs.markers[0]?.position).toEqual(pointA)
+    expect(specs.routes[0]).toMatchObject({ kind: "road", dimmed: true, arrows: false })
+    expect(specs.routes[0]?.paths[0]?.[0]).toEqual(shifted)
+    expect(specs.routes[1]).toMatchObject({
+      kind: "connector",
+      dayId: "one",
+      arrows: false,
+      paths: [[expect.objectContaining(pointA), shifted]],
+    })
+  })
+
+  it("can defer optimization marker numbers until 300ms while immediately showing only schematic preview", () => {
+    const { snapshot, state } = loaded()
+    const input = {
+      ...options,
+      optimizePreview: { dayId: "one", order: ["one-2", "one-1", "one-0"] },
+      dayRoutes: { days: { one: state }, targetDayId: "one" },
+    }
+    const oldNumbers = snapshotMapSpecs(snapshot, { ...input, previewNumbers: false })
+    const newNumbers = snapshotMapSpecs(snapshot, { ...input, previewNumbers: true })
+    expect(oldNumbers.markers.find((marker) => marker.id === "one-0")?.label).toBe("1")
+    expect(newNumbers.markers.find((marker) => marker.id === "one-0")?.label).toBe("3")
+    expect(oldNumbers.routes).toEqual(newNumbers.routes)
+    expect(oldNumbers.routes.every((route) => route.kind === "schematic" && !route.arrows)).toBe(
+      true,
+    )
+  })
+})
+
 describe("snapshot map specs", () => {
   it("numbers stops in each day and leaves pool markers unnumbered and unconnected", () => {
     const { doc, a, b, pool } = fixture()
@@ -69,7 +176,8 @@ describe("snapshot map specs", () => {
       dimmed: false,
     })
     expect(specs.markers.find((marker) => marker.id === pool)?.dimmed).toBe(true)
-    expect(specs.routes[0]?.arrows).toBe(true)
+    expect(specs.routes[0]?.arrows).toBe(false)
+    expect(specs.routes[0]?.kind).toBe("schematic")
     doc.destroy()
   })
 
@@ -88,7 +196,8 @@ describe("snapshot map specs", () => {
       tone: initial.markers[0]?.tone,
     })
     expect(specs.markers.find((marker) => marker.id === pool)?.kind).toBe("pool")
-    expect(specs.routes.map((route) => route.id)).toEqual([second])
+    expect(specs.routes.map((route) => route.dayId)).toEqual([second])
+    expect(specs.routes[0]?.kind).toBe("schematic")
     expect(specs.routes[0]?.paths[0]?.[0]).toEqual({ lat: 30.69, lng: 104.07 })
     expect(specs.routes[0]?.paths[0]?.at(-1)).toEqual({ lat: 30.67, lng: 104.06 })
     doc.destroy()

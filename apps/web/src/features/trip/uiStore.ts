@@ -22,6 +22,9 @@ export interface TripUiState {
   /** 折叠的天（以及 POOL） */
   collapsed: Record<string, true>
   dragPreview: DragPreview | null
+  /** M6 local-only order preview; never written into awareness or the document. */
+  optimizePreview: { dayId: string; order: string[] } | null
+  optimizingDayId: string | null
 
   /** 选中并展开（再点同一张则收起但保持选中） */
   selectStop: (stopId: string | null, opts?: { expand?: boolean }) => void
@@ -42,6 +45,8 @@ const initial = {
   focusedDayId: null,
   collapsed: {},
   dragPreview: null,
+  optimizePreview: null,
+  optimizingDayId: null,
 } satisfies Partial<TripUiState>
 
 export const useTripUi = create<TripUiState>((set) => ({

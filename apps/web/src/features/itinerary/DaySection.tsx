@@ -1,11 +1,13 @@
 import {
   type Day,
   formatDate,
+  formatLegSummary,
   LIMITS,
   type Stop,
   TRAVEL_MODES,
   type TravelMode,
 } from "@route-atlas/core"
+import { estimateLeg } from "@route-atlas/core/geo"
 import { CalendarDays, Ellipsis, PencilLine, Trash2, WandSparkles } from "lucide-react"
 import { Fragment, memo, type ReactNode, type RefObject, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
@@ -34,6 +36,8 @@ import {
 import { IconButton } from "@/components/ui/icon-button"
 import { SegmentedControl } from "@/components/ui/segmented-control"
 import { OptimizeButton } from "@/features/optimize/OptimizeButton"
+import { RouteStatus } from "@/features/route/RouteStatus"
+import type { DayRouteState } from "@/features/route/types"
 import { useLang } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { Collapse } from "./Collapse"
@@ -53,6 +57,12 @@ import {
 
 export interface DaySectionProps {
   day: Day
+  route?: DayRouteState
+  onRetryRoute?: () => void
+  optimizing?: boolean
+  optimizeDisabled?: boolean
+  structureLocked?: boolean
+  previewNumbers?: Record<string, number>
   /** Day N 的 N（从 1 开始，按天的顺序） */
   n: number
   /** 聚焦态：标题行 --day-N-tint 底 */
@@ -83,10 +93,16 @@ export interface DaySectionProps {
  * 天分区（DESIGN.md §4.3）：48px 标题行（Day 徽标、名字与日期、更多菜单、折叠箭头）；
  * 下面是站点卡片与路段连接；有站点时末尾一行是出行方式分段控件 + 智能排序按钮。
  * 根元素带 data-day，内部所有 bg-day / text-day-text 等都取这一天的颜色。
- * 合计与路段文字要等 M6 有了路段数据才显示（现在路段连接只画点线）。
+ * M6 的路径与路段合计由 route 传入；没有 binding 时保留 /dev/kit 静态外观。
  */
 export const DaySection = memo(function DaySection({
   day,
+  route,
+  onRetryRoute,
+  optimizing = false,
+  optimizeDisabled = false,
+  structureLocked = false,
+  previewNumbers,
   n,
   focused = false,
   collapsed = false,
@@ -111,12 +127,12 @@ export const DaySection = memo(function DaySection({
   const dayN = t("common.dayN", { n })
   const label = day.title || dayN
   const stopCount = day.stops.length
-  const canOptimize = stopCount >= MIN_STOPS_TO_OPTIMIZE
+  const canOptimize = stopCount >= MIN_STOPS_TO_OPTIMIZE && !optimizeDisabled && !structureLocked
   const date = day.date ? formatDate(lang, day.date) : null
   const Card = draggable ? DraggableStopCard : StopCard
 
   const changeMode = (mode: TravelMode) => {
-    if (mode !== day.mode) handlers?.setDayMode?.(day.id, mode)
+    if (!structureLocked && mode !== day.mode) handlers?.setDayMode?.(day.id, mode)
   }
 
   let headerMain: ReactNode
@@ -179,6 +195,14 @@ export const DaySection = memo(function DaySection({
           </span>
         )}
         <span className="min-w-0 flex-1" />
+        {route && stopCount > 1 && (
+          <span
+            data-testid="day-route-total"
+            className={cn("text-right text-caption", focused ? "text-day-text" : "text-ink-2")}
+          >
+            {formatLegSummary(lang, route.total)}
+          </span>
+        )}
       </button>
     )
   }
@@ -209,6 +233,7 @@ export const DaySection = memo(function DaySection({
             <DayMenu
               triggerRef={moreRef}
               mode={day.mode}
+              structureLocked={structureLocked}
               canOptimize={canOptimize}
               onModeChange={changeMode}
               onOptimize={() => handlers?.optimizeDay?.(day.id)}
@@ -250,15 +275,26 @@ export const DaySection = memo(function DaySection({
           )
         ) : (
           <>
+            <RouteStatus route={route} onRetry={onRetryRoute} />
             <div data-testid="day-section-stops">
               {day.stops.map((stop, i) => {
                 const prev = day.stops[i - 1]
                 const isLast = i === stopCount - 1
+                const segment = route?.legs.find(
+                  (item) => item.fromId === prev?.id && item.toId === stop.id,
+                )
+                const leg =
+                  segment?.leg ??
+                  (route?.preview && prev
+                    ? { ...estimateLeg(day.mode, prev, stop), source: "estimate" as const }
+                    : undefined)
                 return (
                   <Fragment key={stop.id}>
                     {prev && (
                       <LegConnector
                         mode={day.mode}
+                        leg={leg}
+                        stale={segment?.stale}
                         hasHandle={!readOnly}
                         flipKey={`leg:${stop.id}`}
                         fromExpanded={prev.id === expandedStopId}
@@ -268,13 +304,14 @@ export const DaySection = memo(function DaySection({
                     )}
                     <Card
                       stop={stop}
-                      index={i + 1}
+                      index={previewNumbers?.[stop.id] ?? i + 1}
                       groupId={day.id}
                       selected={stop.id === selectedStopId}
                       expanded={stop.id === expandedStopId}
                       peer={peers?.dragging?.[stop.id] ?? peers?.selections?.[stop.id]}
                       draggingBy={peers?.dragging?.[stop.id]}
                       readOnly={readOnly}
+                      structureLocked={structureLocked}
                       first={i === 0}
                       last={isLast}
                       lockStart={i === 0 && day.lockStart}
@@ -296,6 +333,7 @@ export const DaySection = memo(function DaySection({
               >
                 <SegmentedControl
                   size="sm"
+                  disabled={structureLocked}
                   value={day.mode}
                   onValueChange={changeMode}
                   aria-label={t("a11y.travelMode")}
@@ -309,8 +347,8 @@ export const DaySection = memo(function DaySection({
                     }
                   })}
                 />
-                {/* M2：智能排序还没接上（M6），按钮只保留外观与"少于 3 个地方时禁用"的规则 */}
                 <OptimizeButton
+                  running={optimizing}
                   disabled={!canOptimize}
                   onClick={() => handlers?.optimizeDay?.(day.id)}
                 />
@@ -341,6 +379,7 @@ export const DaySection = memo(function DaySection({
 function DayMenu({
   triggerRef,
   mode,
+  structureLocked,
   canOptimize,
   onModeChange,
   onOptimize,
@@ -350,6 +389,7 @@ function DayMenu({
 }: {
   triggerRef: RefObject<HTMLButtonElement | null>
   mode: TravelMode
+  structureLocked: boolean
   canOptimize: boolean
   onModeChange: (mode: TravelMode) => void
   onOptimize: () => void
@@ -413,6 +453,7 @@ function DayMenu({
                   <DropdownMenuRadioItem
                     key={value}
                     value={value}
+                    disabled={structureLocked}
                     // 选了出行方式就完成了：关掉整个菜单（Base UI 的单选项默认不关）
                     closeOnClick
                     data-testid={`day-menu-mode-${value}`}
@@ -436,6 +477,7 @@ function DayMenu({
         <DropdownMenuSeparator />
         <DropdownMenuItem
           data-testid="day-menu-delete"
+          disabled={structureLocked}
           icon={<Trash2 />}
           variant="danger"
           onClick={handOff(onDelete)}

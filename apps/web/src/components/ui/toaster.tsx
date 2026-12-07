@@ -123,7 +123,7 @@ export function ToastView({ text, icon, onUndo, className, testId = "toast" }: T
 }
 
 function show(
-  text: string,
+  text: ReactNode,
   options: { icon?: ReactNode; onUndo?: () => void; duration: number },
 ): string | number {
   return toast.custom(
@@ -163,7 +163,7 @@ export const notify = {
     return show(text, { icon: opts?.icon, onUndo, duration: DURATION.undo })
   },
   /** 智能排序成功：极光渐变魔棒 + 撤销，8 秒 */
-  optimized(text: string, onUndo: () => void) {
+  optimized(text: ReactNode, onUndo: () => void) {
     return show(text, { icon: <AuroraWandIcon />, onUndo, duration: DURATION.undo })
   },
   /** 关闭某个（或全部）Toast */

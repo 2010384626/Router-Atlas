@@ -1,4 +1,11 @@
-import { type Me, type Place, POOL, type TripDetail, type TripSnapshot } from "@route-atlas/core"
+import {
+  formatLegSummary,
+  type Me,
+  type Place,
+  POOL,
+  type TripDetail,
+  type TripSnapshot,
+} from "@route-atlas/core"
 import { useMutation } from "@tanstack/react-query"
 import { useCallback, useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
@@ -16,6 +23,10 @@ import { MapCanvas } from "@/features/map/MapCanvas"
 import { MapControls } from "@/features/map/MapControls"
 import { useMapControls } from "@/features/map/useMapControls"
 import { OptimizeButton } from "@/features/optimize/OptimizeButton"
+import { useOptimizeDay } from "@/features/optimize/useOptimizeDay"
+import { RouteStatus } from "@/features/route/RouteStatus"
+import type { DayRoutesState } from "@/features/route/types"
+import { useDayRoutes } from "@/features/route/useDayRoutes"
 import { BatchImportDialog } from "@/features/search/BatchImportDialog"
 import type { GeoClient, SearchBinding } from "@/features/search/GeoClient"
 import { httpGeoClient } from "@/features/search/httpGeoClient"
@@ -24,8 +35,9 @@ import { SearchBar } from "@/features/search/SearchBar"
 import { useMapPick } from "@/features/search/useMapPick"
 import { renameTrip, useTripDetail } from "@/features/trips/queries"
 import { ApiError, errorCode } from "@/lib/api"
+import { useLang } from "@/lib/i18n"
 import { queryClient, useMe } from "@/lib/query"
-import { resolveDayId, useActiveDayId } from "./activeDay"
+import { useActiveDayId } from "./activeDay"
 import { DevSampleButton } from "./DevSampleButton"
 import { EditorShell } from "./EditorShell"
 import { MobileTopBar } from "./MobileTopBar"
@@ -122,7 +134,9 @@ function TripEditor({ doc, detail, me }: { doc: Y.Doc; detail: TripDetail; me: M
       : activeDayId
   const [adapter, setAdapter] = useState<MapAdapter | null>(null)
   const [panelCollapsed, setPanelCollapsed] = useState(false)
-  const controls = useMapControls(adapter, snapshot)
+  const dayRoutes = useDayRoutes(detail.id, snapshot)
+  const optimizeDay = useOptimizeDay(detail.id, doc, readOnly, adapter, dayRoutes)
+  const controls = useMapControls(adapter, snapshot, dayRoutes)
   const [preview, setPreview] = useState<Place | null>(null)
   const [batchLines, setBatchLines] = useState<string[] | null>(null)
   const { picked, pick, close: closePick } = useMapPick(geoClient)
@@ -181,6 +195,7 @@ function TripEditor({ doc, detail, me }: { doc: Y.Doc; detail: TripDetail; me: M
           <>
             <MapCanvas
               snapshot={snapshot}
+              dayRoutes={dayRoutes}
               peers={presence.peers}
               preview={readOnly ? null : (picked?.place ?? preview)}
               onMapClick={onMapClick}
@@ -220,6 +235,8 @@ function TripEditor({ doc, detail, me }: { doc: Y.Doc; detail: TripDetail; me: M
           <>
             <ItineraryList
               snapshot={snapshot}
+              dayRoutes={dayRoutes}
+              onOptimize={optimizeDay}
               actions={actions}
               readOnly={readOnly}
               peers={presence.peers}
@@ -282,6 +299,8 @@ function TripEditor({ doc, detail, me }: { doc: Y.Doc; detail: TripDetail; me: M
         drawerSummary={
           <DrawerSummary
             snapshot={snapshot}
+            dayRoutes={dayRoutes}
+            onOptimize={optimizeDay}
             readOnly={readOnly}
             syncState={collaboration.syncState}
           />
@@ -319,32 +338,50 @@ function TripEditor({ doc, detail, me }: { doc: Y.Doc; detail: TripDetail; me: M
 
 /**
  * 手机抽屉收起态的摘要行（DESIGN.md §5.5）：聚焦的天（没有聚焦时为活动的天，再没有时为第一天）的
- * Day 徽标 + 智能排序图标按钮。合计要等 M6 有了路段数据才显示；排序在 M6 接上。
+ * Day 徽标、同源合计、简短路径状态与智能排序图标按钮。
  * 自己订阅聚焦 / 活动的天，它们变化时只重渲染这一行。
  */
 function DrawerSummary({
   snapshot,
   readOnly,
   syncState,
+  dayRoutes,
+  onOptimize,
 }: {
   snapshot: TripSnapshot
   readOnly: boolean
   syncState: SyncState
+  dayRoutes: DayRoutesState
+  onOptimize: (dayId: string) => void
 }) {
-  const activeDayId = useActiveDayId(snapshot)
-  const focusedDayId = useTripUi((s) => s.focusedDayId)
-  const dayId = resolveDayId(snapshot, focusedDayId ?? activeDayId)
+  const lang = useLang()
+  const optimizingDayId = useTripUi((s) => s.optimizingDayId)
+  const dayId = dayRoutes.targetDayId
   const index = snapshot.days.findIndex((day) => day.id === dayId)
   const day = snapshot.days[index]
   if (!day) return null
   return (
     <div data-testid="drawer-summary-day" data-day-id={day.id} className="flex items-center gap-3">
-      <DayBadge n={index + 1} color={day.color} />
-      <SyncStatus state={syncState} />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <DayBadge n={index + 1} color={day.color} />
+          <SyncStatus state={syncState} />
+        </div>
+        {day.stops.length > 1 && dayRoutes.current && (
+          <>
+            <p data-testid="drawer-route-total" className="mt-1 text-caption text-ink-2">
+              {formatLegSummary(lang, dayRoutes.current.total)}
+            </p>
+            <RouteStatus route={dayRoutes.current} compact />
+          </>
+        )}
+      </div>
       {!readOnly && (
         <OptimizeButton
           iconOnly
-          disabled={day.stops.length < MIN_STOPS_TO_OPTIMIZE}
+          disabled={day.stops.length < MIN_STOPS_TO_OPTIMIZE || Boolean(optimizingDayId)}
+          running={optimizingDayId === day.id}
+          onClick={() => onOptimize(day.id)}
           className="ms-auto"
         />
       )}

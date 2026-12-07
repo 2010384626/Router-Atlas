@@ -2,6 +2,8 @@ import { DndContext } from "@dnd-kit/core"
 import { LIMITS, POOL, type TripSnapshot } from "@route-atlas/core"
 import { useMemo, useRef } from "react"
 import { useTranslation } from "react-i18next"
+import { useOrderLayout, useOrderPreview } from "@/features/optimize/useOrderPreview"
+import type { DayRoutesState } from "@/features/route/types"
 import type { TripActions } from "@/features/trip/contracts"
 import { useTripUi } from "@/features/trip/uiStore"
 import { cn } from "@/lib/utils"
@@ -18,6 +20,8 @@ export interface ItineraryListProps {
   readOnly?: boolean
   /** 在场信息（M5 起）：他人选中 / 正在拖动的地方 */
   peers?: PeerMaps
+  dayRoutes?: DayRoutesState
+  onOptimize?: (dayId: string) => void
   className?: string
 }
 
@@ -34,6 +38,8 @@ export function ItineraryList({
   actions,
   readOnly = false,
   peers,
+  dayRoutes,
+  onOptimize,
   className,
 }: ItineraryListProps) {
   const { t } = useTranslation()
@@ -41,12 +47,21 @@ export function ItineraryList({
   const expandedStopId = useTripUi((s) => s.expandedStopId)
   const focusedDayId = useTripUi((s) => s.focusedDayId)
   const collapsed = useTripUi((s) => s.collapsed)
+  const optimizingDayId = useTripUi((s) => s.optimizingDayId)
+  const optimizePreview = useTripUi((s) => s.optimizePreview)
+  const { displayDay, oldNumbers } = useOrderPreview(snapshot)
+  const displayDays = snapshot.days.map(displayDay)
 
   const dnd = useItineraryDnd({ snapshot, actions, collapsed })
   const { capture } = dnd
 
-  const latest = useRef({ snapshot, actions })
-  latest.current = { snapshot, actions }
+  useOrderLayout(
+    dnd.listRef,
+    displayDays.map((day) => day.stops.map((stop) => stop.id).join(",")).join(";"),
+    Boolean(dnd.active),
+  )
+  const latest = useRef({ snapshot, actions, onOptimize })
+  latest.current = { snapshot, actions, onOptimize }
 
   /** 引用稳定的回调：卡片与分区都被 memo，回调不变它们就不用重渲染 */
   const handlers = useMemo<ItineraryHandlers>(() => {
@@ -71,8 +86,7 @@ export function ItineraryList({
         capture()
         act().removeDay(dayId)
       },
-      // M6 才接上智能排序：M2 只保留按钮与禁用规则
-      optimizeDay: () => {},
+      optimizeDay: (dayId) => latest.current.onOptimize?.(dayId),
       renameStop: (stopId, name) => act().renameStop(stopId, name),
       setStopNote: (stopId, note) => act().setStopNote(stopId, note),
       removeStop: (stopId) => {
@@ -100,7 +114,7 @@ export function ItineraryList({
         id: day.id,
         label: day.title || t("common.dayN", { n: i + 1 }),
         color: day.color,
-        disabled: day.stops.length >= LIMITS.stopsPerDayMax,
+        disabled: day.stops.length >= LIMITS.stopsPerDayMax || optimizePreview?.dayId === day.id,
       })),
       { id: POOL, label: t("itinerary.pool"), color: null },
     ]
@@ -121,7 +135,7 @@ export function ItineraryList({
     if (same) return previous
     moveTargetsRef.current = next
     return next
-  }, [snapshot.days, t])
+  }, [snapshot.days, t, optimizePreview?.dayId])
 
   /** 地方 → 所在分组：选中 / 展开只传给相关的分区，其他分区保持 memo */
   const groupOf = useMemo(() => {
@@ -147,10 +161,16 @@ export function ItineraryList({
         data-dragging={dnd.active ? "" : undefined}
         className={cn("relative flex flex-col gap-2 px-2 pt-1 pb-2", className)}
       >
-        {snapshot.days.map((day, i) => (
+        {displayDays.map((day, i) => (
           <DaySection
             key={day.id}
             day={day}
+            route={dayRoutes?.days[day.id]}
+            onRetryRoute={dayRoutes?.targetDayId === day.id ? dayRoutes.retry : undefined}
+            optimizing={optimizingDayId === day.id}
+            optimizeDisabled={Boolean(optimizingDayId || dnd.active)}
+            structureLocked={optimizePreview?.dayId === day.id}
+            previewNumbers={optimizePreview?.dayId === day.id ? oldNumbers : undefined}
             n={i + 1}
             focused={focusedDayId === day.id}
             collapsed={Boolean(collapsed[day.id])}

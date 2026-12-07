@@ -1,5 +1,5 @@
 import { expect, type Page } from "@playwright/test"
-import { addStop, POOL, stopInputFromPlace } from "@route-atlas/core"
+import { addDay, addStop, type Place, POOL, stopInputFromPlace } from "@route-atlas/core"
 import { mockPlaces, mockRegions } from "@route-atlas/core/fixtures/places"
 import * as Y from "yjs"
 
@@ -7,7 +7,7 @@ import * as Y from "yjs"
 export async function openServerTrip(
   page: Page,
   title: string,
-  options: { poolCount?: number } = {},
+  options: { poolCount?: number; days?: readonly (readonly Place[])[] } = {},
 ): Promise<string> {
   const language = await page.evaluate(() => navigator.language)
   const guest = await page.request.post("/api/auth/guest", {
@@ -21,7 +21,7 @@ export async function openServerTrip(
   expect(created.status()).toBe(201)
   const { id }: { id: string } = await created.json()
 
-  if (options.poolCount) {
+  if (options.poolCount || options.days) {
     // Prepare the capacity precondition through the actual server seed and local Yjs document.
     // The behavior under test still goes through one real HTTP batch and the UI confirmation.
     const detail = await page.request.get(`/api/trips/${id}`)
@@ -29,8 +29,12 @@ export async function openServerTrip(
     const { initialState }: { initialState: string } = await detail.json()
     const doc = new Y.Doc()
     Y.applyUpdate(doc, new Uint8Array(Buffer.from(initialState, "base64")))
-    for (let count = 0; count < options.poolCount; count++) {
+    for (let count = 0; count < (options.poolCount ?? 0); count++) {
       addStop(doc, stopInputFromPlace(mockPlaces[0]), { dayId: POOL }, me.id)
+    }
+    for (const [index, places] of (options.days ?? []).entries()) {
+      const dayId = index === 0 ? [...doc.getMap("days").keys()][0] : addDay(doc)
+      for (const place of places) addStop(doc, stopInputFromPlace(place), { dayId }, me.id)
     }
     const update = Array.from(Y.encodeStateAsUpdate(doc))
     doc.destroy()

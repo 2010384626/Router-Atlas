@@ -35,6 +35,8 @@ export default defineConfig({
         SESSION_SECRET: "route-atlas-e2e-session-secret-at-least-32-characters",
         PORT: String(SERVER_PORT),
         GEO_PROVIDER: "mock",
+        // No upstream network in E2E; exercise the same scheduler without wall-clock QPS waits.
+        GEO_ROUTE_QPS: "1000",
         DATABASE_URL: "file:./data/e2e.db",
         PUBLIC_ORIGIN: `http://localhost:${WEB_PORT}`,
       },

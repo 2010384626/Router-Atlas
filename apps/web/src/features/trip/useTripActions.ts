@@ -16,7 +16,7 @@ import {
   updateMeta,
   updateStop,
 } from "@route-atlas/core"
-import { useMemo, useRef } from "react"
+import { type ReactNode, useMemo, useRef } from "react"
 import type * as Y from "yjs"
 import { notify } from "@/components/ui/toaster"
 import { i18n } from "@/lib/i18n"
@@ -78,6 +78,8 @@ export function createTripActions(
 ): TripEditorActions {
   const undoManager = getUndoManager(doc)
   const ui = () => useTripUi.getState()
+  const structureLocked = (dayId: string | null | undefined) =>
+    Boolean(dayId && ui().optimizePreview?.dayId === dayId)
 
   /** 执行一个写操作。超出上限时提示并返回 null，否则返回 { value } */
   function run<T>(write: () => T): { value: T } | null {
@@ -119,14 +121,17 @@ export function createTripActions(
       editDay(dayId, () => updateDay(doc, dayId, { date }))
     },
     setDayMode(dayId, mode) {
+      if (structureLocked(dayId)) return
       editDay(dayId, () => updateDay(doc, dayId, { mode }))
     },
     setDayLock(dayId, which, value) {
+      if (structureLocked(dayId)) return
       editDay(dayId, () =>
         updateDay(doc, dayId, which === "start" ? { lockStart: value } : { lockEnd: value }),
       )
     },
     removeDay(dayId) {
+      if (structureLocked(dayId)) return
       const before = getTripSnapshot(doc)
       if (!run(() => removeDay(doc, dayId))) return
       const state = ui()
@@ -146,7 +151,7 @@ export function createTripActions(
     },
     removeStop(stopId) {
       const stop = stopById(stopId)
-      if (!stop) return
+      if (!stop || structureLocked(stop.dayId)) return
       // 记下这次删除在撤销栈里对应的那一步：提示里的"撤销"只撤它
       const captured: { step?: StackItem } = {}
       const onAdded = (event: { stackItem: StackItem; type: "undo" | "redo" }) => {
@@ -166,6 +171,7 @@ export function createTripActions(
     },
     moveStop(stopId, target) {
       const from = stopById(stopId)?.dayId
+      if (structureLocked(from) || structureLocked(target.dayId)) return
       if (run(() => moveStop(doc, stopId, { dayId: target.dayId, index: target.index }))) {
         touchDay(target.dayId === POOL ? from : target.dayId)
       }
@@ -174,6 +180,7 @@ export function createTripActions(
       run(() => updateMeta(doc, { title }))
     },
     addPlaces(places, dayId, { announce = false, atomic = false } = {}) {
+      if (structureLocked(dayId)) return []
       const added: string[] = []
       const failure: { limit?: TripLimitError } = {}
       run(() => {
@@ -232,12 +239,23 @@ const UNDO_TOAST_MS = 8000
  * 撤销栈顶不再是这一步时（之后又有了新改动、已经用快捷键撤销了）或文档已关闭，
  * 提示里的"撤销"已经不对应它：直接收起提示，避免点下去撤掉的是别的改动。
  */
-function offerUndo(doc: Y.Doc, step: StackItem, text: string, canWrite: () => boolean) {
+export function offerUndo(
+  doc: Y.Doc,
+  step: StackItem,
+  text: string | ReactNode,
+  canWrite: () => boolean,
+  optimized = false,
+) {
   const undoManager = getUndoManager(doc)
   const isTop = () => undoManager.undoStack.at(-1) === step
-  const toastId = notify.undo(text, () => {
-    if (!doc.isDestroyed && canWrite() && isTop()) undoManager.undo()
-  })
+  if (doc.isDestroyed || !canWrite() || !isTop()) return
+  const undo = () => {
+    if (!doc.isDestroyed && canWrite() && isTop()) {
+      undoManager.undo()
+      if (optimized) notify.message(i18n.t("optimize.undone"))
+    }
+  }
+  const toastId = optimized ? notify.optimized(text, undo) : notify.undo(String(text), undo)
 
   const events = ["stack-item-added", "stack-item-popped", "stack-cleared"] as const
   const dismiss = () => {

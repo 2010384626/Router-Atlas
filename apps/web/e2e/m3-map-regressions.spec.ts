@@ -16,13 +16,16 @@ async function add(page: Page, query: string) {
 }
 
 const drawing = (page: Page) =>
-  page
-    .locator(".ra-map-routes > g > path")
-    .first()
-    .evaluate((node) => ({
-      length: (node as SVGPathElement).getTotalLength(),
-      path: node.getAttribute("d") ?? "",
-    }))
+  page.locator(".ra-map-routes > g[data-route-id]").evaluateAll((groups) => {
+    // M6 deliberately draws each independent leg in its own group; never join snapped endpoints.
+    const paths = groups
+      .map((group) => group.querySelector("path"))
+      .filter((node): node is SVGPathElement => node instanceof SVGPathElement)
+    return {
+      length: paths.reduce((total, node) => total + node.getTotalLength(), 0),
+      path: paths.map((node) => node.getAttribute("d") ?? "").join(""),
+    }
+  })
 
 for (const reducedMotion of ["no-preference", "reduce"] as const) {
   test.describe(`new segment: ${reducedMotion}`, () => {
@@ -59,6 +62,8 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
       page,
     }, info) => {
       await page.clock.install()
+      // Isolate the 320ms schematic reveal from M6's later, separately-tested road replacement.
+      await page.route("**/api/route/path", (route) => route.abort("failed"))
       await openServerTrip(page, `m3-route-growth-${info.testId}`)
       await expect(page.getByTestId("mock-map")).toBeVisible()
       await add(page, "宽窄")

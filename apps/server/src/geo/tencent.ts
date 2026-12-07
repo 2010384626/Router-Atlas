@@ -2,15 +2,31 @@ import { createHash } from "node:crypto"
 import { setTimeout } from "node:timers/promises"
 import type { LatLng, Place, Region, TravelMode } from "@route-atlas/core"
 import { z } from "zod"
+import { decodeTencentPolyline } from "./polyline"
 import {
   type Cell,
   type GeoProvider,
+  NoRoute,
   QuotaExceeded,
+  type RouteOptions,
+  type RouteResult,
   roundPoint,
   type SuggestOptions,
   UpstreamError,
 } from "./provider"
 import type { GeoQuota, QuotaService } from "./quota"
+import { abortable, type RouteScheduler, sharedRouteScheduler } from "./scheduler"
+
+export const ROUTE_UPSTREAM_BYTES = 2 * 1024 * 1024
+export const ROUTE_ATTEMPT_TIMEOUT = 8_000
+// Official status table, checked 2026-12-07: too close/far, cannot snap, or no route.
+const NO_ROUTE_STATUSES = new Set([326, 333, 373, 377, 378, 384])
+const Direction = z.object({ result: z.object({ routes: z.array(z.unknown()) }) })
+const Route = z.object({
+  distance: z.number().nonnegative(),
+  duration: z.number().nonnegative(),
+  polyline: z.unknown(),
+})
 
 const Coordinate = z.union([z.number(), z.string().regex(/^-?\d+(\.\d+)?$/)]).transform(Number)
 const Location = z.object({
@@ -70,6 +86,8 @@ export interface TencentOptions {
   quota?: Pick<GeoQuota, "consume" | "exhaust">
   fetch?: typeof globalThis.fetch
   sleep?: (milliseconds: number) => Promise<unknown>
+  routeScheduler?: RouteScheduler
+  routeTimeoutMs?: number
 }
 
 /** Sign raw parameter values; only encode when building the outgoing URL. */
@@ -79,6 +97,35 @@ export function buildTencentUrl(path: string, parameters: Record<string, string>
   const query = entries.map(([key, value]) => `${key}=${encodeURIComponent(value)}`).join("&")
   const sig = sk ? createHash("md5").update(`${path}?${raw}${sk}`).digest("hex") : undefined
   return `https://apis.map.qq.com${path}?${query}${sig ? `&sig=${sig}` : ""}`
+}
+
+/** Bound the streamed/decompressed body before JSON parsing, not merely Content-Length. */
+async function readLimitedJson(response: Response, signal: AbortSignal): Promise<unknown> {
+  if (Number(response.headers.get("content-length")) > ROUTE_UPSTREAM_BYTES) {
+    await response.body?.cancel()
+    console.warn("[geo] Route response exceeded byte limit")
+    throw new UpstreamError()
+  }
+  if (!response.body) throw new UpstreamError()
+  const reader = response.body.getReader()
+  const chunks: Uint8Array[] = []
+  let size = 0
+  try {
+    while (true) {
+      const part = await abortable(reader.read(), signal)
+      if (part.done) break
+      size += part.value.byteLength
+      if (size > ROUTE_UPSTREAM_BYTES) {
+        console.warn("[geo] Route response exceeded byte limit")
+        throw new UpstreamError()
+      }
+      chunks.push(part.value)
+    }
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"))
+  } finally {
+    await reader.cancel().catch(() => {})
+    reader.releaseLock()
+  }
 }
 
 function locationParameter(point: LatLng): string {
@@ -189,6 +236,38 @@ export class TencentGeoProvider implements GeoProvider {
     )
   }
 
+  async route(
+    mode: TravelMode,
+    from: LatLng,
+    to: LatLng,
+    opts: RouteOptions = {},
+  ): Promise<RouteResult> {
+    const parameters: Record<string, string> = {
+      from: locationParameter(from),
+      to: locationParameter(to),
+    }
+    if (mode === "driving")
+      Object.assign(parameters, { policy: "LEAST_TIME", get_mp: "0", get_speed: "0", no_step: "1" })
+    const { result } = parse(
+      Direction,
+      await this.request(`/ws/direction/v1/${mode}/`, parameters, `route:${mode}`, 1, opts.signal),
+    )
+    if (!result.routes.length) throw new NoRoute()
+    for (const candidate of result.routes) {
+      const route = Route.safeParse(candidate)
+      if (!route.success) continue
+      try {
+        const path = decodeTencentPolyline(route.data.polyline)
+        const durationS = route.data.duration * 60
+        if (!Number.isFinite(durationS)) continue
+        return { path, distanceM: route.data.distance, durationS }
+      } catch (error) {
+        if (!(error instanceof UpstreamError)) throw error
+      }
+    }
+    throw new UpstreamError()
+  }
+
   async regions(q: string): Promise<Region[]> {
     const { result } = parse(
       District,
@@ -213,33 +292,56 @@ export class TencentGeoProvider implements GeoProvider {
     parameters: Record<string, string>,
     service: QuotaService,
     units = 1,
+    signal?: AbortSignal,
   ): Promise<unknown> {
     const url = buildTencentUrl(path, { ...parameters, key: this.options.key }, this.options.sk)
+    const isRoute = service.startsWith("route:")
     for (let attempt = 0; attempt < 2; attempt++) {
-      this.options.quota?.consume(service, units)
-      let payload: unknown
-      try {
-        const response = await this.fetch(url, {
-          method: "GET",
-          // Tencent requires this header when raw keywords include & or #.
-          headers: { "x-legacy-url-decode": "no" },
-          signal: AbortSignal.timeout(8_000),
-        })
-        if (!response.ok) throw new UpstreamError()
-        payload = await response.json()
-      } catch {
-        // Fetch errors may contain signed URLs. Never log or expose their message/cause.
-        console.warn("[geo] Tencent request failed")
-        throw new UpstreamError()
+      const task = async () => {
+        signal?.throwIfAborted()
+        // Reserve AFTER the queue, immediately before each attempt, including retry.
+        this.options.quota?.consume(service, units)
+        const controller = new AbortController()
+        const timer = globalThis.setTimeout(
+          () => controller.abort(),
+          this.options.routeTimeoutMs ?? ROUTE_ATTEMPT_TIMEOUT,
+        )
+        const combined = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal
+        try {
+          const request = async () => {
+            const response = await this.fetch(url, {
+              method: "GET",
+              headers: { "x-legacy-url-decode": "no" },
+              signal: combined,
+            })
+            if (!response.ok) {
+              await response.body?.cancel()
+              throw new UpstreamError()
+            }
+            return isRoute ? readLimitedJson(response, combined) : response.json()
+          }
+          return await abortable(request(), combined)
+        } catch {
+          // Fetch errors may contain signed URLs. Never log or expose their message/cause.
+          console.warn("[geo] Tencent request failed")
+          throw new UpstreamError()
+        } finally {
+          globalThis.clearTimeout(timer)
+        }
       }
+      const payload = isRoute
+        ? await (this.options.routeScheduler ?? sharedRouteScheduler(1, 2)).run(task, signal)
+        : await task()
       const { status } = parse(z.object({ status: z.number() }), payload)
       if (status === 0) return payload
       if (status === 121) {
         this.options.quota?.exhaust(service)
         throw new QuotaExceeded()
       }
+      if (isRoute && NO_ROUTE_STATUSES.has(status)) throw new NoRoute()
       if (status === 120 && attempt === 0) {
-        await this.sleep(1_000)
+        const wait = this.sleep(1_000)
+        await (signal ? abortable(wait, signal) : wait)
         continue
       }
       console.warn(`[geo] Tencent rejected ${service} with status ${status}`)

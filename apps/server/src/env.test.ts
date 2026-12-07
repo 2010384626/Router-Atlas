@@ -19,6 +19,28 @@ describe("server environment", () => {
       "GEO_DAILY_LIMIT_REVERSE",
     )
   })
+  it("configures independent route budgets and bounded process-wide scheduling", () => {
+    expect(parseServerEnv(base)).toMatchObject({
+      GEO_DAILY_LIMIT_ROUTE_DRIVING: 200,
+      GEO_DAILY_LIMIT_ROUTE_WALKING: 200,
+      GEO_DAILY_LIMIT_ROUTE_BICYCLING: 200,
+      GEO_ROUTE_QPS: 1,
+      GEO_ROUTE_CONCURRENCY: 2,
+    })
+    for (const mode of ["DRIVING", "WALKING", "BICYCLING"]) {
+      const field = `GEO_DAILY_LIMIT_ROUTE_${mode}`
+      expect(parseServerEnv({ ...base, [field]: "0" })).toMatchObject({ [field]: 0 })
+      for (const value of ["-1", "0.5", "NaN"])
+        expect(() => parseServerEnv({ ...base, [field]: value })).toThrow(field)
+    }
+    expect(parseServerEnv({ ...base, GEO_ROUTE_QPS: "1000" }).GEO_ROUTE_QPS).toBe(1000)
+    for (const value of ["0", "-1", "1001", "Infinity"])
+      expect(() => parseServerEnv({ ...base, GEO_ROUTE_QPS: value })).toThrow("GEO_ROUTE_QPS")
+    for (const value of ["0", "1.5", "101"])
+      expect(() => parseServerEnv({ ...base, GEO_ROUTE_CONCURRENCY: value })).toThrow(
+        "GEO_ROUTE_CONCURRENCY",
+      )
+  })
   it("requires secrets, signed Tencent credentials and an origin-only public URL", () => {
     expect(() => parseServerEnv({ SESSION_SECRET: "do-not-log-me" })).toThrow("SESSION_SECRET")
     expect(() => parseServerEnv({ SESSION_SECRET: "do-not-log-me" })).not.toThrow("do-not-log-me")

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { createDatabase, type ServerDatabase } from "../db/client"
 import { apiUsage, geoCache, legCache } from "../db/schema"
 import { parseServerEnv } from "../env"
-import { coordinateKey, GEO_TTL, GeoCache, legKey, suggestKey } from "./cache"
+import { coordinateKey, GEO_TTL, GeoCache, legKey, routeTtl, suggestKey } from "./cache"
 import { suggestionResponse } from "./fixtures/tencent"
 import { QuotaExceeded } from "./provider"
 import { GeoQuota, shanghaiDay } from "./quota"
@@ -82,10 +82,11 @@ describe("persistent geographic cache and quota", () => {
     const cache = new GeoCache(database, "test", () => now)
     cache.set("one", [1], GEO_TTL.suggest)
     cache.setLeg(legKey("walking", A, B), { distanceM: 100, durationS: 80 })
-    now += GEO_TTL.suggest
-    expect(cache.get("one")).toBeUndefined()
+    now += routeTtl("walking") - 1
+    expect(cache.get("one")).toEqual([1])
     expect(cache.getLeg(legKey("walking", A, B))).toEqual({ distanceM: 100, durationS: 80 })
-    now = 1000 + GEO_TTL.leg
+    now = 1000 + GEO_TTL.suggest
+    expect(cache.get("one")).toBeUndefined()
     expect(
       new GeoCache(database, "test", () => now).getLeg(legKey("walking", A, B)),
     ).toBeUndefined()
@@ -116,6 +117,38 @@ describe("persistent geographic cache and quota", () => {
     expect(shanghaiDay(now)).toBe("2026-12-06")
     quota.consume("matrix", 1)
     expect(database.db.select().from(apiUsage).all()).toHaveLength(2)
+  })
+
+  it("atomically reserves one shared budget across SQLite connections without partial reservations", async () => {
+    const secondDatabase = createDatabase(`file:${filename}`)
+    try {
+      const limits = { suggest: 2, reverse: 2, matrix: 9, "route:driving": 3 }
+      const first = new GeoQuota(database, limits)
+      const second = new GeoQuota(secondDatabase, limits)
+      const attempts = await Promise.allSettled(
+        Array.from({ length: 20 }, (_, i) =>
+          Promise.resolve().then(() => (i % 2 ? first : second).consume("route:driving")),
+        ),
+      )
+      expect(attempts.filter((attempt) => attempt.status === "fulfilled")).toHaveLength(3)
+      expect(database.db.select().from(apiUsage).get()).toMatchObject({
+        service: "route:driving",
+        count: 3,
+      })
+      first.consume("matrix", 4)
+      expect(() => second.consume("matrix", 6)).toThrow(QuotaExceeded)
+      expect(
+        database.db.select().from(apiUsage).where(eq(apiUsage.service, "matrix")).get()?.count,
+      ).toBe(4)
+      second.consume("matrix", 5)
+      expect(
+        database.db.select().from(apiUsage).where(eq(apiUsage.service, "matrix")).get()?.count,
+      ).toBe(9)
+      for (const units of [0, -1, 0.5, Number.NaN])
+        expect(() => first.consume("matrix", units)).toThrow("Invalid quota reservation")
+    } finally {
+      secondDatabase.close()
+    }
   })
 
   it("rejects search at a local limit but still serves a cached result", async () => {

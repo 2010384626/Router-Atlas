@@ -128,7 +128,10 @@ export function interpolateRoutes(
   if (progress >= 1) return to
   const previous = new Map(from.map((route) => [route.id, route]))
   return to.map((route) => {
-    const oldPaths = previous.get(route.id)?.paths ?? []
+    // SDK paths have arbitrary point counts and must never be stretched into another road.
+    if (route.kind !== "schematic") return route
+    const oldRoute = previous.get(route.id)
+    const oldPaths = oldRoute?.kind === "schematic" ? oldRoute.paths : []
     const length = Math.max(route.paths.length, oldPaths.length)
     const paths: LatLng[][] = []
     for (let i = 0; i < length; i++) {

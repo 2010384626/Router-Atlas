@@ -1,4 +1,4 @@
-import type { TravelMode } from "@route-atlas/core"
+import type { PathLeg, TravelMode } from "@route-atlas/core"
 import { formatLegSummary } from "@route-atlas/core"
 import { useTranslation } from "react-i18next"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -9,7 +9,8 @@ import { type LegView, MODE_ICONS } from "./types"
 
 export interface LegConnectorProps {
   /** 路段数据（M6 起提供）。没有数据也不在加载时只画点线，不显示文字和骨架 */
-  leg?: LegView
+  leg?: LegView | PathLeg
+  stale?: boolean
   mode: TravelMode
   /** 路段数据加载中：出行方式图标 + 56px 骨架条 */
   loading?: boolean
@@ -34,6 +35,7 @@ export function LegConnector({
   leg,
   mode,
   loading = false,
+  stale = false,
   hasHandle = true,
   fromExpanded = false,
   fromPlaceholder = false,
@@ -46,15 +48,22 @@ export function LegConnector({
   const Icon = MODE_ICONS[mode]
   const lead = leadClasses(hasHandle)
   const showInfo = loading || leg !== undefined
+  const pathLeg = leg && "geometrySource" in leg ? leg : undefined
+  const estimate =
+    stale || (pathLeg ? pathLeg.source === "estimate" : (leg as LegView | undefined)?.estimate)
+  const schematic = pathLeg?.geometrySource === "unavailable"
+  const label = stale ? t("route.cached") : schematic ? t("route.schematicShort") : null
   return (
     <div
       data-testid="leg-connector"
       data-flip={flipKey}
       data-loading={loading || undefined}
-      data-estimate={leg?.estimate || undefined}
+      data-estimate={estimate || undefined}
+      data-stale={stale || undefined}
+      data-geometry={pathLeg?.geometrySource}
       data-empty={!showInfo || undefined}
       className={cn(
-        "relative z-1 flex h-6 items-center gap-1 text-caption text-ink-3",
+        "relative z-1 flex min-h-6 flex-wrap items-center gap-1 text-caption text-ink-3",
         lead.text,
         className,
       )}
@@ -72,11 +81,12 @@ export function LegConnector({
           <Icon aria-hidden="true" className="size-3 shrink-0" />
           <span className="sr-only">{t(`itinerary.mode.${mode}`)}</span>
           {/* 细骨架条：白天 --surface-2 在白色面板上几乎看不见，改用 --surface-sunken */}
-          {loading || !leg ? (
+          {!leg ? (
             <Skeleton className="h-2 w-14 rounded-full bg-surface-sunken dark:bg-surface-2" />
           ) : (
-            <span className="whitespace-nowrap">{formatLegSummary(lang, leg)}</span>
+            <span>{formatLegSummary(lang, { ...leg, estimate })}</span>
           )}
+          {label && <span className="rounded-full bg-surface-sunken px-2 text-ink-2">{label}</span>}
         </>
       )}
     </div>

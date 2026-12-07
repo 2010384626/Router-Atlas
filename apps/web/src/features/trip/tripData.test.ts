@@ -266,6 +266,32 @@ describe("createTripActions", () => {
     doc.destroy()
   })
 
+  it("freezes only structural edits of the preview day while allowing notes and other days", () => {
+    const { doc, day1, actions } = newTrip()
+    const [a, b, c] = actions.addPlaces([place(1), place(2), place(3)], day1)
+    actions.addDay()
+    const day2 = getTripSnapshot(doc).days[1].id
+    const [other] = actions.addPlaces([place(4)], day2)
+    useTripUi.setState({ optimizePreview: { dayId: day1, order: [c, b, a] } })
+    const before = getTripSnapshot(doc)
+    actions.removeDay(day1)
+    actions.removeStop(a)
+    actions.moveStop(a, { dayId: POOL, index: 0 })
+    actions.moveStop(other, { dayId: day1, index: 0 })
+    actions.setDayMode(day1, "walking")
+    actions.setDayLock(day1, "start", true)
+    expect(actions.addPlaces([place(5)], day1)).toEqual([])
+    expect(getTripSnapshot(doc)).toBe(before)
+    actions.setStopNote(a, "Allowed note")
+    actions.renameStop(b, "Allowed name")
+    actions.setDayMode(day2, "walking")
+    expect(findStop(getTripSnapshot(doc), a)?.note).toBe("Allowed note")
+    expect(findStop(getTripSnapshot(doc), b)?.name).toBe("Allowed name")
+    expect(getTripSnapshot(doc).days[1].mode).toBe("walking")
+    expect(ids(getTripSnapshot(doc).days[0].stops)).toEqual([a, b, c])
+    doc.destroy()
+  })
+
   it("clears selection, focus and the active day when their day is removed", () => {
     const { doc, actions, day1 } = newTrip()
     const [a] = actions.addPlaces([place(1)], day1)
