@@ -92,7 +92,9 @@ declare global {
 }
 
 let pending: Promise<TencentSdk> | null = null
-const SDK_TIMEOUT_MS = 15_000
+// The official bundle is ~2.2 MB. Observed proxy downloads exceed 15s; keep a finite
+// download timeout separate from map initialization and progressive tile fetching.
+const SDK_TIMEOUT_MS = 30_000
 
 /** Shared by StrictMode mounts; a failed load can be retried without reloading the page. */
 export function loadTencentSdk(key: string): Promise<TencentSdk> {

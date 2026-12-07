@@ -500,13 +500,72 @@ describe("Tencent API boundary", () => {
     expect(host.children).toHaveLength(0)
   })
 
-  it("reports tile failure instead of waiting forever", async () => {
+  it("reports a map that never renders instead of waiting forever", async () => {
     const adapter = new TencentMapAdapter(config, async () => sdk)
     adapters.push(adapter)
     const pending = adapter.mount(host as unknown as HTMLElement, init)
-    const failure = expect(pending).rejects.toThrow("Map tiles failed to load")
+    const failure = expect(pending).rejects.toThrow("Map failed to render")
     await vi.advanceTimersByTimeAsync(15_000)
     await failure
+  })
+
+  it("becomes usable on idle and keeps loading slow tiles progressively", async () => {
+    // Real SDK fires idle ~0.25s after creation; slow networks can take far longer than
+    // 15s to finish every visible tile. That must not tear down a working map.
+    const adapter = new TencentMapAdapter(config, async () => sdk)
+    adapters.push(adapter)
+    let mounted = false
+    const pending = adapter.mount(host as unknown as HTMLElement, init).then(() => {
+      mounted = true
+    })
+    await Promise.resolve()
+    const map = FakeMap.instances.at(-1)
+    if (!map) throw new Error("Expected map creation")
+    map.emit("idle")
+    await pending
+    expect(mounted).toBe(true)
+    expect(map.listeners.get("idle")?.size).toBe(0)
+    expect(map.listeners.get("tilesloaded")?.size).toBe(0)
+    map.emit("tilesloaded")
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(map.destroyed).toBe(false)
+    adapter.setMarkers([
+      { id: "a", kind: "stop", position: { lat: 30.66, lng: 104.06 }, label: "1", tone },
+    ])
+    expect(map.overlays.size).toBe(1)
+  })
+
+  it("cleans both readiness listeners when destroyed before the first map event", async () => {
+    const adapter = new TencentMapAdapter(config, async () => sdk)
+    adapters.push(adapter)
+    const pending = adapter.mount(host as unknown as HTMLElement, init)
+    await Promise.resolve()
+    const map = FakeMap.instances.at(-1)
+    if (!map) throw new Error("Expected map creation")
+    expect(map.listeners.get("idle")?.size).toBe(1)
+    expect(map.listeners.get("tilesloaded")?.size).toBe(1)
+    adapter.destroy()
+    await pending
+    expect(map.destroyed).toBe(true)
+    expect(map.listeners.get("idle")?.size).toBe(0)
+    expect(map.listeners.get("tilesloaded")?.size).toBe(0)
+    map.emit("idle")
+    map.emit("tilesloaded")
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(host.children).toHaveLength(0)
+  })
+
+  it("formats faded route alpha as a plain decimal the SDK accepts", () => {
+    // The SDK rejects exponent notation such as rgba(29,155,240,1e-7).
+    for (const fade of [1e-7, 1e-9, 0.000001, 0.5]) {
+      const color = tencentLineColor("#1D9BF0", false, fade)
+      expect(color).not.toMatch(/e/i)
+      expect(color).toMatch(/^rgba\(29,155,240,(0|1|0\.\d+)\)$/)
+    }
+    expect(tencentLineColor("#1D9BF0", true, 0.5)).toBe("rgba(29,155,240,0.15)")
+    expect(tencentLineColor("#1D9BF0", false, 0.000001)).toBe("rgba(29,155,240,0.000001)")
+    expect(tencentLineColor("#1D9BF0", false, -0.01)).toBe("rgba(29,155,240,0)")
+    expect(tencentLineColor("#1D9BF0", false, 1.01)).toBe("#1D9BF0")
   })
 })
 
@@ -528,5 +587,27 @@ describe("SDK loading", () => {
     window.__raTencentLoaded?.()
     expect(await retry).toBe(sdk)
     expect(window.__raTencentLoaded).toBeUndefined()
+  })
+
+  it("allows a large SDK bundle past 15s while still timing out a stalled download", async () => {
+    vi.resetModules()
+    const { loadTencentSdk } = await import("./tencentSdk")
+    const slow = loadTencentSdk("private-test-browser-key")
+    await vi.advanceTimersByTimeAsync(20_000)
+    window.TMap = sdk
+    window.__raTencentLoaded?.()
+    expect(await slow).toBe(sdk)
+
+    delete window.TMap
+    vi.resetModules()
+    const { loadTencentSdk: loadStalled } = await import("./tencentSdk")
+    const stalled = loadStalled("private-test-browser-key")
+    let rejectedError: unknown
+    stalled.catch((err) => {
+      rejectedError = err
+    })
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(rejectedError).toBeInstanceOf(Error)
+    expect((rejectedError as Error).message).toBe("Map SDK failed to load")
   })
 })

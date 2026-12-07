@@ -69,15 +69,16 @@ export function tencentClick(event: unknown): MapEvents["click"] | null {
     : { latLng }
 }
 
-/** Day tones resolve to hex CSS tokens; GL accepts rgba but has no separate opacity setting. */
+/** Day tones resolve to hex CSS tokens; GL accepts rgba but rejects exponent notation (e.g. 1e-7). */
 export function tencentLineColor(color: string, dimmed?: boolean, fade = 1): string {
-  const alpha = (dimmed ? 0.3 : 1) * fade
-  if (alpha === 1) return color
+  const alpha = Math.max(0, Math.min(1, (dimmed ? 0.3 : 1) * fade))
+  if (alpha >= 1) return color
+  const alphaText = alpha.toFixed(6).replace(/\.?0+$/, "")
   const hex = /^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i.exec(color)
   if (hex)
-    return `rgba(${Number.parseInt(hex[1] ?? "0", 16)},${Number.parseInt(hex[2] ?? "0", 16)},${Number.parseInt(hex[3] ?? "0", 16)},${alpha})`
+    return `rgba(${Number.parseInt(hex[1] ?? "0", 16)},${Number.parseInt(hex[2] ?? "0", 16)},${Number.parseInt(hex[3] ?? "0", 16)},${alphaText})`
   const rgb = /^rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/.exec(color)
-  return rgb ? `rgba(${rgb[1]},${rgb[2]},${rgb[3]},${alpha})` : color
+  return rgb ? `rgba(${rgb[1]},${rgb[2]},${rgb[3]},${alphaText})` : color
 }
 
 /** Tencent GL reference: docIndexMap, glDocDomOverlay, glDocVector and glMapEvent. */
@@ -166,18 +167,26 @@ export class TencentMapAdapter implements MapAdapter {
     this.resize = new ResizeObserver(() => this.measure())
     this.resize.observe(root)
     this.measure()
+    // `idle` means the map can be operated, not that all remote tiles have arrived.
+    // Waiting exclusively for `tilesloaded` used to destroy usable maps on slow networks.
+    // Keep a bounded initialization wait; tile loading remains the SDK's progressive job.
     await new Promise<void>((resolve, reject) => {
+      let settled = false
       const finish = (failed: boolean) => {
+        if (settled) return
+        settled = true
         clearTimeout(timer)
-        map.off("tilesloaded", loaded)
+        map.off("idle", ready)
+        map.off("tilesloaded", ready)
         this.cancelReady = null
-        if (failed) reject(new Error("Map tiles failed to load"))
+        if (failed) reject(new Error("Map failed to render"))
         else resolve()
       }
-      const loaded = () => finish(false)
+      const ready = () => finish(false)
       const timer = window.setTimeout(() => finish(true), 15_000)
       this.cancelReady = () => finish(false)
-      map.on("tilesloaded", loaded)
+      map.on("idle", ready)
+      map.on("tilesloaded", ready)
     })
   }
 
