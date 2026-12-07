@@ -1,6 +1,6 @@
 # Route Atlas · Web 端开发方案
 
-> 版本：v1.2（2026-12-06）。v1.1 加入中英双语与白天 / 黑夜双主题；v1.2 配合 DESIGN.md v2 的新视觉方向，更新了地图适配层里标记与路线的颜色参数。配套文件：[DESIGN.md](./DESIGN.md)（设计规范，与本文件同等效力）。
+> 版本：v1.3（2026-12-07）。v1.1 加入中英双语与白天 / 黑夜双主题；v1.2 更新地图标记与路线的颜色参数；v1.3 按用户确认，将沿道路的真实路线纳入 M6，补齐路径接口、缓存与降级、交互及验收；M9 仍暂缓。配套文件：[DESIGN.md](./DESIGN.md)（v2.1，设计规范，与本文件同等效力）。
 > 背景材料：仓库根目录的 `多点路线规划应用调研---Google-Gemini.md`（产品由来，仅供了解，**不是需求来源**；需求以本文件为准）。
 
 ---
@@ -46,7 +46,8 @@ Route Atlas 是一款多点路线规划工具：把想去的地方放到一张�
 - **加点方式**：搜索加点、地图点选加点、粘贴多行地名批量加点。
 - **行程结构**：行程 → 天（Day 1 / Day 2 …）→ 站点；另有"待安排"候选池放还没定哪天去的点。
 - **手动排序**：站点在同一天内、跨天、与候选池之间拖拽移动。
-- **路程信息**：相邻两站之间的距离与时间，每天的合计。出行方式按天设置：驾车 / 步行 / 骑行。
+- **路程信息**：相邻两站之间的距离与预计时间，每天的合计。出行方式按天设置：驾车 / 步行 / 骑行。
+- **真实路线（M6）**：稳定状态下，当前聚焦的天（没有聚焦时为活动的天）优先展示与出行方式对应的道路路径、方向箭头和站点编号；其他天保留淡化的概览。拖拽时用明确区分的示意线即时预览，放下后再更新真实路径。路径不可用时退回带说明的示意线；已显示的道路路径与路段数字必须来自同一份规划结果（§6.3、§7.4–7.5）。
 - **智能排序**：对某一天的站点求最顺路的顺序，可固定第一站为起点、最后一站为终点。结果可撤销。
 - **协作**：分享链接邀请，免注册加入；看到谁在线、谁选中了哪个站点；编辑权限与只读权限两种链接。
 - **导航**：每个站点一个"去这里"按钮；记住用户偏好的地图 App，可随时切换。
@@ -57,7 +58,7 @@ Route Atlas 是一款多点路线规划工具：把想去的地方放到一张�
 ### 1.3 明确不做（本期）
 
 - 公交换乘出行方式（腾讯的批量距离接口不支持公交）。
-- 沿真实道路绘制路线形状。地图上的路线是站点之间的弧线连线，距离和时间用真实路网数据（理由见 §7.4）。
+- 应用内逐转向导航、语音播报、持续定位跟随、偏航重算、实时交通着色、多备选路线选择、收费 / 高速等路线偏好设置。真实路线用于行程规划预览，不保证实际通行；出发时仍交给导航 App。
 - 大模型相关能力（自然语言提取地名、偏好理解）。"智能排序"是算法求解，不调用大模型。
 - 营业时间、天气、停留时长、时间轴推演（后续阶段）。
 - UGC 广场、公开路线模板、投票、分头行动、会员与支付。
@@ -65,7 +66,7 @@ Route Atlas 是一款多点路线规划工具：把想去的地方放到一张�
 - 微信小程序、鸿蒙元服务、原生 App（但 `packages/core` 必须保持纯 TypeScript、不依赖 DOM，供小程序端以后复用）。
 - 中英文以外的语言。
 - 地点数据与地图底图文字的翻译：地点名称、地址、地图上的标注都来自腾讯地图，是中文；英文界面下这些内容仍显示中文。
-- 出行执行模式是**可选**里程碑 M9，需用户确认后才做（§2 的 D2）。
+- 出行执行模式 M9 **按用户要求暂缓**；本次确认真实路线不等于启用 M9（§2 的 D2）。
 
 ---
 
@@ -80,7 +81,7 @@ Route Atlas 是一款多点路线规划工具：把想去的地方放到一张�
 | P1 | 腾讯位置服务的两个 Key（浏览器用、服务端用）。**已提供（2026-12-06），在根目录 `.env` 里。** 服务端 Key 开启了签名校验，已实测可用（见 §6.4）。浏览器 Key 也带一个 SK，它只留在服务端备用，前端不使用 | 真实地图、搜索、距离计算 | 自动化测试仍然只用 mock |
 | P1b | 在腾讯控制台确认浏览器 Key 已勾选 JavaScript API GL，并把 `localhost` 和正式域名加进域名白名单 | 真地图能在本地和线上显示 | 真地图加载失败时按 DESIGN.md §4.9 显示错误状态，并在 PROGRESS.md 记录 |
 | P2 | 在腾讯位置服务控制台按 DESIGN.md §4.1 创建浅色、深色两个个性化地图样式并绑定到浏览器 Key，提供两个样式 ID | 低饱和自定义底图 | 用默认底图 |
-| P3 | 登录控制台查看个人开发者的实际日配额（地点搜索、关键词输入提示、逆地址解析、批量距离计算），填入 §14 的环境变量 | 配额保护与降级阈值 | 用 `.env.example` 里的保守默认值 |
+| P3 | 登录控制台查看个人开发者的实际日配额（地点搜索、关键词输入提示、逆地址解析、批量距离计算、驾车 / 步行 / 骑行路线规划），并确认三种路线规划的权限、日配额与 QPS，填入 §14 的环境变量 | 配额保护与降级阈值 | 用保守的应用预算；没有权限或额度时降级，不把预算当作腾讯赠送额度 |
 | P4 | 已备案的域名和一台大陆服务器（2 核 2G 起） | 正式上线；以后小程序也要用同一个备案域名 | 只做到本地可运行和 Docker 镜像可构建 |
 
 ### 2.2 方案已做的决定（用户可在开工前否决）
@@ -88,10 +89,11 @@ Route Atlas 是一款多点路线规划工具：把想去的地方放到一张�
 | 编号 | 决定 | 理由 | 改动代价 |
 | --- | --- | --- | --- |
 | D1 | Web 端地图用**腾讯地图**（JavaScript API GL + WebService API），不用高德 | 高德个人开发者的地点搜索配额很低（JS API 每天 100 次、WebService 每月 5,000 次），免费额度只给非商业用途一年；腾讯的批量距离接口单次支持 25×25 矩阵，正好给排序用；小程序的 `map` 组件本来就是腾讯的，两端数据与样式一致 | 地图和地理服务都在适配层后面，换高德只需各写一个适配器 |
-| D2 | 出行执行模式（只显示当前站和下一站的极简视图）列为可选里程碑 M9 | 它来自 Gemini 的计划书，用户没有明确确认 | 独立页面，不影响其他部分 |
+| D2 | 出行执行模式（只显示当前站和下一站的极简视图）仍为可选 M9，按用户要求暂缓 | 2026-12-07 确认的真实路线只影响编辑器与 M6，不启用执行模式 | 独立页面，不影响其他部分 |
 | D3 | 身份体系用"访客 + 分享链接"，不做注册登录 | 零摩擦；个人开发者接短信和微信网页登录都有资质门槛 | 表结构预留了 `email` 字段，以后加登录不需要迁移数据 |
 | D4 | 数据库用 SQLite（单文件） | 单机部署、零运维，本机 Windows 开发不需要装数据库 | Drizzle schema 保持可移植，将来迁 PostgreSQL 只改驱动和少量类型 |
 | D5 | 产品显示名暂用 "Route Atlas"（中英文界面相同） | 用户未给中文名 | 文案集中在语言文件里 |
+| D6 | **用户已确认（2026-12-07）**：M6 同时实现真实道路路线、路程与智能排序；先完成 M5，不返工 M3/M4、不推迟到 M8 | 规划时需要看到实际绕行；路径获取和路段数字、方式切换、排序天然关联 | 扩展地理服务与路线渲染，不改变行程文档结构；mock 与弧线保留作测试 / 降级 |
 
 ---
 
@@ -178,7 +180,8 @@ D:\Route Atlas\
 │  │     ├─ auth/ session.ts · middleware.ts
 │  │     ├─ routes/ auth.ts · me.ts · trips.ts · geo.ts · route.ts · health.ts
 │  │     ├─ collab/ hocuspocus.ts          # 鉴权、加载、存储、元数据回写
-│  │     ├─ geo/ provider.ts · tencent.ts · mock.ts · cache.ts · quota.ts
+│  │     ├─ geo/ provider.ts · tencent.ts · mock.ts · cache.ts · quota.ts · polyline.ts
+│  │     │                       # polyline.ts：腾讯差分坐标解码与校验（M6）
 │  │     └─ lib/ errors.ts · rateLimit.ts
 │  └─ web/
 │     ├─ index.html
@@ -191,6 +194,7 @@ D:\Route Atlas\
 │        │  ├─ trip/            # 文档绑定：useTrip、selectors、actions、undo
 │        │  ├─ itinerary/       # 行程面板、DaySection、StopCard、LegConnector、PoolSection、拖拽
 │        │  ├─ map/             # MapCanvas、adapters/{types,mock,tencent}、markerDom、routes
+│        │  ├─ route/           # useDayRoute、路段缓存合并、路径状态；不写 Yjs（M6）
 │        │  ├─ search/          # SearchBar、结果列表、BatchImportDialog、MapClickPopover
 │        │  ├─ optimize/        # 智能排序按钮、动画编排、结果提示
 │        │  ├─ nav/             # NavButton、NavChooser、launch.ts
@@ -217,6 +221,8 @@ D:\Route Atlas\
 ## 5. 领域模型
 
 行程的内容（天、站点、顺序、备注）是一个 Yjs 文档，是唯一事实来源。服务端只存它的二进制状态和少量用于列表展示的元数据。
+
+道路路径、距离 / 时间、请求状态均为可重新获取的派生数据，放服务端缓存和前端 TanStack Query，**不写 Yjs、awareness 或撤销栈**。协作者同步站点与方式后，各自按当前查看的天取路径，服务端合并相同请求；不会把大型 polyline 放进 1 MB 的协同文档。
 
 ### 5.1 Yjs 文档结构
 
@@ -292,7 +298,7 @@ applyOrder(doc, dayId, orderedStopIds) // 智能排序结果：一次性重写�
 | 天数 | 30 |
 | 每天站点数 | 40 |
 | 单个行程站点总数（含候选池） | 300 |
-| 参与智能排序的站点数 | 25（超过时仍可排，但用估算距离，见 §7.2） |
+| 参与智能排序的站点数 | 40；其中真实矩阵最多 25，26–40 点用估算矩阵（§7.2）；这个限制**不限制真实路径展示**，40 站仍可逐段规划 |
 | 文档二进制大小 | 1 MB（服务端拒绝更大的文档） |
 
 ---
@@ -332,8 +338,8 @@ trip_docs
   updated_at
 
 geo_cache
-  key TEXT PK                 -- "{kind}:{规范化参数}"
-  payload TEXT NOT NULL       -- JSON
+  key TEXT PK                 -- "{provider}:{kind}:{规范化参数}"；M6 的 route-path 也存这里
+  payload TEXT NOT NULL       -- JSON；路径缓存把 geometry 与同次返回的距离 / 时间原子保存
   expires_at
 
 leg_cache
@@ -401,12 +407,40 @@ identity_transfers
 
 | 方法与路径 | 说明 |
 | --- | --- |
-| `POST /route/legs` | `{ mode, points: LatLng[]（有序，2–41 个） }` → `{ legs: [{ distanceM, durationS, source }] }`，`legs.length = points.length - 1`。`source` 为 `"road"` 或 `"estimate"` |
-| `POST /route/optimize` | `{ mode, points: [{ id, lat, lng }]（当前顺序，3–40 个）, lockStart, lockEnd }` → `{ order: id[], before: { distanceM, durationS }, after: { … }, improved: boolean, source }` |
+| `POST /route/legs` | `{ mode, points: LatLng[]（有序，2–41 个） }` → `{ legs: [{ distanceM, durationS, source }] }`，`legs.length = points.length - 1`。保留 M4 已实现的轻量数字接口，供非当前天摘要按需使用；`source` 为 `"road"` 或 `"estimate"`，不表示拥有道路几何 |
+| `POST /route/path`（M6 新增） | `{ mode, points: LatLng[]（有序，2–41 个） }` → `{ legs: PathLeg[] }`（定义见下方），每一项对应输入的一个相邻有向点对，数量严格为 `points.length - 1`，包括失败项。一次前端请求由服务端按相邻对查缓存 / 调用路线规划 |
+| `POST /route/optimize` | `{ mode, points: [{ id, lat, lng }]（当前顺序，3–40 个）, lockStart, lockEnd }` → `{ order: id[], before: { distanceM, durationS }, after: { … }, improved: boolean, source }`。前后数字来自同一份代价矩阵，不附带路径几何 |
+
+`PathLeg` 的共享 zod 判别联合（落在 `packages/core/schema.ts`；路径均为 GCJ-02、6 位小数）：
+
+```ts
+interface PathGeometry {
+  path: LatLng[]                    // 有效坐标至少 2 个；mock 是测试几何，不宣称可通行
+  distanceM: number
+  durationS: number
+  fetchedAt: number                 // 毫秒；本次规划数据的获取时间
+  expiresAt: number                 // 毫秒；客户端不得把过期数据当作新规划
+}
+type PathLeg =
+  | (PathGeometry & { geometrySource: "road"; source: "road" })
+  | (PathGeometry & { geometrySource: "mock"; source: "estimate" })
+  | {
+      geometrySource: "unavailable"
+      path: null                    // 前端自己生成示意线，服务端不把弧线包装成道路
+      distanceM: number
+      durationS: number
+      source: "road" | "estimate"   // 可复用有效矩阵缓存；否则用估算，不额外扣矩阵额度
+      reason: "quota" | "no_route" | "upstream" // 机器码；不透传上游 message
+    }
+```
+
+- 每个成功项的 `path`、距离、耗时、时间戳必须来自**同一次**规划响应及其缓存，不可拼接矩阵数字和另一次规划的几何；校验非负有限数值及 `fetchedAt < expiresAt`。
+- 单段无结果、超时、响应无效或额度用尽时保留该项并降级，其余可用段照常返回（200）；既不能把整天标为成功道路，也不能因为失败而把相邻两段跨接。`401/429/5xx` 等整个请求失败时，前端走本地示意降级（§7.5）。
+- 所有路程接口均需有效访客身份；路径接口不接收任意上游 URL，不扩展为公共代理。保留 64 KB 请求体限制。
 
 **其他**：`GET /health` → `{ ok: true, version }`。
 
-**限流**（按 `uid`，内存滑动窗口即可）：`suggest` 60 次/分钟，`reverse` 60 次/分钟，`resolve-batch` 6 次/分钟，`legs` 60 次/分钟，`optimize` 12 次/分钟。超限返回 429。
+**限流**（按 `uid`，内存滑动窗口即可）：`suggest` 60 次/分钟，`reverse` 60 次/分钟，`resolve-batch` 6 次/分钟，`legs` 60 次/分钟，`path` 12 次/分钟，`optimize` 12 次/分钟。超限返回 429。`path` 的一次请求最多涉及 40 个上游点对任务（不含重试），必须另经 §6.4 的全局调度与逐次额度预留，不能只限前端请求数。
 
 ### 6.4 地理服务提供方
 
@@ -414,20 +448,28 @@ identity_transfers
 
 ```ts
 interface GeoProvider {
-  suggest(q: string, opts: { region?: string; near?: LatLng }): Promise<Place[]>
+  readonly kind: "mock" | "tencent"
+  suggest(q: string, opts?: { region?: string; near?: LatLng }): Promise<Place[]>
   reverse(p: LatLng): Promise<Place>
+  regions(q: string): Promise<{ name: string; lat: number; lng: number }[]>
   matrix(mode: TravelMode, from: LatLng[], to: LatLng[]): Promise<Cell[][]>  // Cell = { distanceM, durationS }
+  route(mode: TravelMode, from: LatLng, to: LatLng, opts?: { signal?: AbortSignal }): Promise<{
+    path: LatLng[]
+    distanceM: number
+    durationS: number
+  }> // M6：一个有向点对的一条推荐路径；异常交给 GeoService 逐段降级
 }
 ```
 
 两个实现：
 
-- **`mock.ts`**（`GEO_PROVIDER=mock`，默认）：内置一份夹具数据，至少覆盖成都、上海两个城市各 30 个知名地点（名称、地址、坐标、类别）；`suggest` 做子串匹配；`reverse` 返回最近的夹具地点或"地图上的点"；`matrix` 用 §7.3 的估算公式。结果确定、不联网，端到端测试依赖它。
+- **`mock.ts`**（`GEO_PROVIDER=mock`，默认）：内置一份夹具数据，至少覆盖成都、上海两个城市各 30 个知名地点（名称、地址、坐标、类别）；`suggest` 做子串匹配；`reverse` 返回最近的夹具地点或"地图上的点"；`matrix` 用 §7.3 的估算公式。M6 的 `route` 返回按 mode 和有向坐标确定的带转折夹具（不能仍只是 `arcPath`），并从该夹具计算距离 / 估算时间；传给前端时标 `geometrySource="mock"`、`source="estimate"`，显示“示例路线”。无匹配点对时用确定性的合成折线；不得声称它真实沿道路。结果确定、不联网；测试可注入延迟、无路线、单段失败和额度耗尽。
 - **`tencent.ts`**（`GEO_PROVIDER=tencent`）：调用腾讯 WebService API。
   - 关键词联想：`GET https://apis.map.qq.com/ws/place/v1/suggestion`（`keyword`、`region`、`location`）
   - 逆地址解析：`GET https://apis.map.qq.com/ws/geocoder/v1/`（`location=lat,lng`、`get_poi=1`）
   - 批量距离：`https://apis.map.qq.com/ws/distance/v1/matrix`（`mode`、`from`、`to`；坐标格式 `lat,lng`，多个用 `;` 分隔）。限制：起点数 × 终点数 ≤ 625，单侧 ≤ 50。**计量按起终点对数算，不按请求次数算。**
   - 城市搜索：`GET https://apis.map.qq.com/ws/district/v1/search`（`keyword`）。
+  - **路线规划（M6）**：`GET https://apis.map.qq.com/ws/direction/v1/{driving|walking|bicycling}/`，`from` / `to` 为 `lat,lng`。只取第一条有效推荐方案；驾车明确用 `policy=LEAST_TIME`、`get_mp=0`、`get_speed=0`、`no_step=1`，步行 / 骑行不传驾车专属参数。M6 三种方式统一按相邻有向点对请求，不依赖途经点能力，不调用付费的 `waypoint_order=1`。驾车多途经点合批留待有真实用量依据时优化，不作为本次验收条件。
   - **签名是必须的**（这个 Key 不带签名会返回 `status: 111`）。全部用 GET 请求，签名算法已实测通过：
     1. 把所有请求参数（含 `key`，不含 `sig`）按参数名升序排列，拼成 `k1=v1&k2=v2`，**值用原文，不做 URL 编码**。
     2. `sig = md5( 路径 + "?" + 上一步的串 + SK )`，取 32 位小写十六进制。路径例如 `/ws/place/v1/suggestion`、`/ws/geocoder/v1/`（注意这个路径末尾有斜杠，签名里也要带）。
@@ -437,20 +479,34 @@ interface GeoProvider {
     - 逆地址解析：`{ status: 0, result: { address, formatted_addresses: { recommend, rough }, pois: [{ id, title, location: { lat, lng } }] } }`。名称优先取 `pois[0].title`，没有则取 `formatted_addresses.recommend`。
     - 批量距离：`{ status: 0, result: { rows: [{ elements: [{ distance, duration }] }] } }`，`distance` 单位米，`duration` 单位秒。
     - 城市搜索：`{ status: 0, result: [[{ id, name, fullname, level, location: { lat, lng } }]] }`（`result` 是二维数组，取第一个数组）。
+  - **路线响应依据官方文档核对，尚不是本项目真密钥验收结果**：`{ status: 0, result: { routes: [{ distance, duration, polyline }] } }`。三种方式的 `distance` 均为米，`duration` 均为**分钟**，适配层乘 60 后统一成 `durationS`；矩阵接口的 `duration` 是秒，不得共用错误的转换。
+  - `polyline` 是数值数组 `[lat0,lng0,Δlat1,Δlng1,…]`，**不是 Google encoded polyline 字符串**。复制后从 `i=2` 起依次执行 `coords[i] = coords[i-2] + coords[i] / 1_000_000`，再两两组为 `{lat,lng}`。校验长度为偶数、至少两点、数值有限、坐标有效，最终保留 6 位小数；不得修改原响应夹具。解码失败按单段 `upstream` 降级。
+  - 官方说明起终点会吸附到附近道路。M6 只传坐标，不擅自选择入口或把道路端点拉到 POI 中心；末端差异按 §7.4 展示。步行 / 骑行过短、过长或无法吸附时可能没有路线，按官方状态码映射 `no_route`，不得捏造可通行路径。
   - 腾讯返回 `status` 非 0 时：`120`（每秒超限）退避重试一次；`121`（当日额度用尽）抛出 `QuotaExceeded`；其余记录日志并抛出 `UpstreamError`。状态码含义以官方"状态码说明"为准。
 
-**缓存**（`cache.ts`，查表 `geo_cache` / `leg_cache`，外加进程内 LRU 500 条）：
+**缓存**（`cache.ts`，查表 `geo_cache` / `leg_cache`，外加进程内 LRU 500 条；所有键包含 provider，mock / 腾讯隔离）：
 
 | 类型 | 键的规范化 | 有效期 |
 | --- | --- | --- |
-| suggest | 关键词去首尾空格并转小写 + region | 7 天 |
+| suggest | 关键词去首尾空格并转小写 + region + near（若有，5 位小数） | 7 天 |
 | reverse | 坐标取 5 位小数 | 30 天 |
-| 距离对 | mode + 起终点各取 5 位小数 | 30 天 |
+| 距离对（矩阵，`leg_cache`） | mode + 有向起终点各取 5 位小数；M6 升级缓存版本，不复用 M4 的旧 30 天数据 | M6 起：驾车 15 分钟，步行 / 骑行 24 小时 |
+| 路径及同源数字（`geo_cache` 的 `route-path`） | provider + 解码 / 缓存版本 + mode + 固定策略 + 有向起终点各取 **6 位小数** | 驾车 15 分钟，步行 / 骑行 24 小时；geometry 与数字同生效 / 同过期 |
 
-**配额保护与降级**（`quota.ts`）：每次真实调用前后维护 `api_usage`（距离服务按"对数"累加）。当日用量达到环境变量设的上限，或上游返回额度用尽时：
+- 上述 TTL 是应用的保守缓存策略，不是实时 ETA 保证；应在地图服务授权允许的范围内缓存。路径用 6 位小数，避免相近入口或道路两侧的点误命中。A→B 与 B→A 不共享，出行方式不能混用。
+- 复用 `geo_cache` 保存带版本的路径 JSON，无需为路径新增协同字段或数据库表。矩阵数据和路径数据**不互相覆盖**；请求 `/route/legs` 时可先复用有效的路径同源数字，再查矩阵缓存。
+- 只缓存校验成功的规划结果；降级结果不写成道路缓存。相同路径键的在途请求服务端 single-flight 合并，避免协作者重复消耗；某个调用者取消不能中断仍有其他调用者等待的共享请求。
+- 定期清理过期路径项；路径 LRU 除条数还设 16 MiB 的序列化大小预算。单段上游响应最多 2 MiB、解码最多 50,000 点；整天 JSON 响应最多 4 MiB（均可在实现压测后记录调整）。超限段降级并记录原因，不简单截断路线，不用大幅抽稀把道路画穿建筑；末端、转弯和几何误差需有测试。
 
-- `suggest` / `reverse` / `resolve-batch`：返回 503，`code = "GEO_QUOTA"`。前端提示"今日搜索额度已用完，仍可在地图上直接点选"。
-- `legs` / `optimize`：不报错，改用估算值，`source = "estimate"`。前端在数字前加"≈"。
+**配额保护与降级**（`quota.ts`）：
+
+- 距离服务按“起终点对数”累加；路线规划按实际上游请求次数（含重试）累加，分别记 `route:driving`、`route:walking`、`route:bicycling`，使用 §14 的独立预算。并发前先原子预留，不因并发穿透日上限；命中缓存 / 合并到既有请求不重复扣额度。
+- 路径请求共享进程级队列：默认最多 2 个上游请求并发、所有方式合计每秒最多启动 1 个（按控制台确认值调整）；不对一天 39 段直接 `Promise.all`。单次上游超时 8 秒，`/route/path` 总预算 60 秒，前端该接口超时 65 秒；排队超过总预算的项标 `upstream` 降级。加载不锁住地图或编辑器，不承诺路径网络时间包含在排序预览动画中。
+- 调用者离开、切天或顺序失效时撤销订阅，停止无订阅者的排队任务；已发出的请求可能仍计费，需靠前端防抖与服务端合并避免浪费，不能把取消当作额度退还。
+- `suggest` / `reverse` / `resolve-batch` 额度用尽：503，`code="GEO_QUOTA"`。前端提示“今日搜索额度已用完，仍可在地图上直接点选”。
+- `legs` / `optimize` 的矩阵不可用：回退估算，`source="estimate"`，数字前加“≈”。
+- `path`：先用有效缓存；剩余缺失段的路线额度不足时标 `reason="quota"`，无路线标 `no_route`，上游失败标 `upstream`。单段无路线不影响其他段；额度耗尽停止该方式剩余上游调用。只复用已存在的有效矩阵数字，否则本地估算；不要为了降级再触发一轮矩阵请求。权限、错误码和异常日志沿用 §6.6，不记录带签名的 URL。
+- 降级返回不触发自动重试风暴：前端退避 60 秒，手动“重试”仍受服务端限流 / 队列限制；额度耗尽不自动轮询，当天不再发同方式的新上游路线请求，次日或配置恢复后才能重新取用。
 
 ### 6.5 实时协同（Hocuspocus）
 
@@ -517,6 +573,8 @@ solveOrder(input: {
 1. `n ≤ 25`：取完整的 n×n 代价矩阵。先查 `leg_cache`，缺失的对数超过 0 就整体调用一次矩阵接口并把所有结果写入缓存。
 2. `n > 25` 或矩阵接口不可用：用估算矩阵，`source = "estimate"`。
 3. 调 `solveOrder`，算出前后两种顺序的总距离和总时间，返回。
+4. **排序矩阵与展示路径分开**：求解过程中不取 n×n 条路线几何。新顺序提交后，才为实际相邻的 n−1 对请求 `/route/path`；超过 25 点只影响排序矩阵来源，不禁止 40 站的真实路径展示。
+5. `before` / `after` 必须用同一份矩阵比较。矩阵无效或不足以构成有效解时，整体退回估算矩阵，不能把不可达的哨兵值当成正常耗时。结果提示表达“预计节省”；若只缩短耗时但增加距离，不显示“少走”或负的节省距离。后续界面合计以显示路径的同源数字为准，不能把新路径的合计与旧矩阵的合计相减当作排序收益。
 
 ### 7.3 距离估算（`geo.ts`）
 
@@ -530,24 +588,37 @@ solveOrder(input: {
 
 `distanceM = haversine × 绕行系数`，`durationS = distanceM / 速度`。
 
-### 7.4 路线的画法（`geo.ts`）
+### 7.4 路线的画法（M6：道路路径为主，弧线为辅）
 
-地图上相邻两站之间画一条略带弧度的线，不沿真实道路。理由：
+**默认展示**
 
-- 沿道路画需要逐段调用路线规划接口，步行和骑行不支持途经点，一天 10 个站点就要 9 次调用，个人配额承受不了。
-- 弧线更干净，往返两段不会重叠，做排序动画时可以平滑插值。
-- 真正的行驶路线由导航 App 负责，本产品负责的是顺序。
+- 路线查看目标 = `focusedDayId` → 有效 `activeDayId` → 第一天。只有该天自动请求道路路径；切换天后取新目标，不预取所有天。0 / 1 个站点及候选池均不请求、不画路线。其余天标记保留；已有匹配缓存的路径淡化保留，无缓存时用淡化的虚线概览。
+- 当前天有道路几何的段画实线，按输入顺序连接各相邻站点对应的规划路径，不再平滑成贝塞尔弧线。方向箭头沿实际道路走；颜色和编号仍按 DESIGN §4.2。往返重叠是路网事实，不为“分开线条”偏移道路坐标。
+- 只有本地拖拽 / 排序预览、加载未命中、不可用段及非当前天的概览使用 `arcPath`；这些线统一虚线、无方向箭头，带“示意连线”说明。真实几何用实线，不能仅靠颜色区分。mock 路径必须标“示例路线”，不冒充真路网。
+- **不补造道路末端**：地图站点坐标不变。路径端点与站点相差超过 10 米时，另画中性点状“位置连接”并提示“道路端点与地点之间为示意连接”；不带方向箭头、不计入规划距离 / 时间、不代表可步行或驾车。相邻两段吸附点不一致时不实线直连。重合点不调用上游：用 `no_route` 的示意状态、0 距离 / 时间；不伪造道路绕行。
+- 路径只是某次算路结果，不保证入口开放、实际可达或实时路况；出发仍用 M7 的地图 App 导航。路线规划次数可由缓存、仅取当前天和增量复用控制，**不再以“个人配额一定承受不了”为不做依据**；真实额度以控制台为准。
+
+**弧线保留用途**（`packages/core/geo.ts`，已有实现可复用）：
 
 ```ts
 arcPath(a: LatLng, b: LatLng, opts?: { bulge?: number; samples?: number }): LatLng[]
 ```
 
-在 Web 墨卡托平面上取 a、b 的中点，沿"从 a 看向 b 的右手侧"偏移 `bulge × |ab|`（默认 0.12）得到控制点，按二次贝塞尔曲线采样 `samples` 个点（默认 24），再转回经纬度。两点距离小于 30 米时直接返回直线。
+在 Web 墨卡托平面上取 a、b 的中点，沿“从 a 看向 b 的右手侧”偏移 `bulge × |ab|`（默认 0.12）得到控制点，按二次贝塞尔曲线采样 `samples` 个点（默认 24），再转回经纬度。两点距离小于 30 米时直接返回直线。该函数**不推断路网**，不得把结果标成 `road`。
 
-### 7.5 路段数据的取用（前端）
+### 7.5 路段与路径数据的取用（前端）
 
-- 某天的站点顺序或出行方式变化时：立刻用 §7.3 的估算值显示（带"≈"），同时在 400ms 防抖后请求 `/route/legs`，返回后替换。拖拽进行中不发请求。
-- TanStack Query 的 key：`["legs", mode, 各站坐标取 5 位小数拼成的串]`，`staleTime` 设为无限（同一串坐标的结果不会变）。
+1. **当前天只走 `/route/path`**：它同时带回 geometry 与数字，不并行再请求同一天 `/route/legs`。非当前天的列表摘要先用有效缓存 / 估算；用户展开该天时可防抖请求轻量 `/route/legs`，但不因一次协同更新而把 30 天都请求一遍。变成当前天时取消无用的 legs 请求。
+2. **400ms 防抖**：加点、删除、跨天移动、方式切换、撤销 / 重做、协同变更都会重新派生“有向相邻对 + mode”。未变的有效路段按键复用；变化的缺失段立即显示示意线和估算数字，然后请求。服务端只调用缺失的相邻对；前端整天参数重发不等于重新算全部段。
+3. **拖拽零请求**：拿起时取消本地旧订阅，整个拖拽期间禁用 legs/path 查询。受影响天按预览顺序画虚线弧线、显示估算数字；标记颜色在落下前保持原天。有效放下后再防抖；取消时恢复当前文档和有效缓存，不为了取消专门重算。
+4. **身份与竞态**：前端维护指纹 `tripId + dayId + mode + 有序(stopId, lat, lng)` 与请求代次。切天、删天、方式切换、编辑、撤销或卸载时取消订阅；响应应用前再次验证指纹。即使网络不能取消，旧响应也不能覆盖新路线；逐对缓存可以复用，但不能复活已删除站点或旧顺序。其他人修改数据遵循相同规则。
+5. **缓存分层**：Query key 为 `["route-path", mode, 固定策略版本, 有向坐标串(6位)]`；每段缓存键同服务端，UI 指纹另含 stopId。只在有效期内复用。使用服务端 `expiresAt` 限定新鲜期、成功数据不无限 `staleTime`，也不为实时路况定时轮询；重新进入 / 切天 / 修改时按 TTL 取用。`legs` 的 query key 保留 mode 与有向坐标串（5 位），新鲜期遵守 §6.4。含降级的结果按 60 秒重试窗口处理，不缓存成成功道路。
+6. **数字与形状同源**：任何仍在显示的实线路段（包括其他天的有效缓存概览）都使用其 PathLeg 的 distance/time，后到的 `/route/legs` 不能覆盖它。新结果的形状和数字同一次状态更新。path 未就绪时可用有效缓存的矩阵数字，但必须保留“路径未就绪 / 示意”状态；数字 `source="road"` 不能反推有道路几何。合计中任何一段为估算就加“≈”；若全部是路网数字但有段无几何，合计不必加“≈”，仍标“部分示意”。Day 标签和手机摘要沿用同一合计。
+7. **过期 / 离线 / 部分失败**：只保留与当前相邻对及 mode 匹配的数据；有效已缓存路径仍可显示。过期但完全匹配的旧路径可淡化保留并标“已缓存 · 待更新”，其距离 / 时间及合计加“≈”，不当作本次成功；顺序已变化的旧段不得继续画。无可用几何的段画虚线；一次返回允许实线与虚线并存，状态在当前天汇总，不连续弹 39 条 Toast。退出页面或切换目标后不自动飞图。
+8. **排序两阶段**：点击时将被排序的天设为活动天并聚焦，捕获站点顺序 / 坐标、mode 与首末锁定指纹；求解返回后和动画写入前都核对。相关内容被其他协作者修改则取消应用并本地化提示，不覆盖对方。按 DESIGN §5.3 用临时虚线预览动画，末尾一次 `applyOrder`；之后独立取道路路径。几何到达用 `dur.base` 淡入替换，禁止把旧道路逐点拉扯成新道路。网络失败不撤销已经完成的排序。
+9. **看全部与视野**：“看全部”是相机操作，不触发所有天规划。框选当前天 / 全部时，包含站点和已匹配的已加载路径，避免道路绕行被裁掉；没有几何时先框站点，异步结果不自动二次抢相机。主题、语言、地图平移 / 缩放不触发路线请求；只更新样式、箭头或投影。
+
+路径获取及动画均不阻塞备注编辑、地图操作或导航；可用性标识与重试入口见 DESIGN §4.2、§4.9、§7。
 
 ---
 
@@ -569,7 +640,7 @@ interface MapAdapter {
   /** 声明式：传入全量，适配器按 id 做增删改 */
   setMarkers(markers: MarkerSpec[]): void
   setRoutes(routes: RouteSpec[]): void
-  /** 把当前路线在 duration 毫秒内平滑变形到目标路线（排序动画用） */
+  /** 仅让示意弧线预览在 duration 毫秒内变形；道路几何只能切换 / 淡入 */
   animateRoutesTo(routes: RouteSpec[], o: { duration: number }): Promise<void>
 
   on(e: "click",       h: (ev: { latLng: LatLng; poi?: { name: string; latLng: LatLng } }) => void): () => void
@@ -600,24 +671,29 @@ interface MarkerSpec {
 }
 
 interface RouteSpec {
-  id: string                     // dayId
+  id: string                     // 稳定的几何分组 id；同一天可拆成多个样式 / 路段组
+  dayId: string                  // 与标记 / 聚焦态关联，不从 id 反推
   tone: DayTone
+  kind: "road" | "schematic" | "connector" | "mock"
   dimmed?: boolean
-  arrows?: boolean               // 聚焦的那一天显示方向箭头；适配器不支持时忽略
-  paths: LatLng[][]              // 每个相邻站点对一条弧线（arcPath 的结果）
+  arrows?: boolean               // 仅当前天有效 road / mock 线；不可因颜色不匹配直接省略
+  paths: LatLng[][]              // 每项独立绘制，不跨段自动连通；road 是解码路径，schematic 才用 arcPath
 }
 ```
 
+M6 按 `kind` 拆开同一天的道路、失败示意段与末端连接，同一天部分失败时不可整天共用“成功”样式。`dimmed` 也用于过期缓存线；状态说明由 React 层依据 PathLeg / 缓存元数据生成，不放进地图 SDK。已有 M3/M4 的 `revealLastSegment` 等增量选项需改为按 dayId 定位对应末段，不能依赖 `RouteSpec.id === dayId`；逐组 diff 保持稳定 id。`animateRoutesTo` 只接收固定采样数的 schematic 预览；腾讯路径的点数不固定，不套用其插值算法。
+
 **标记的外观由前端统一生成**：`markerDom.ts` 导出 `createMarkerEl(spec)` / `updateMarkerEl(el, spec)`，只用 DOM 和 CSS 类（样式见 DESIGN.md §4.2）。两个适配器都调用它，保证外观一致。
 
-**`mock` 适配器**（默认，`VITE_MAP_PROVIDER=mock`）：一个带网格背景的 `div`；用 Web 墨卡托公式自己做投影；支持鼠标 / 触摸拖动平移和滚轮 / 双指缩放（够用即可，不追求惯性）；标记是绝对定位的 DOM；路线是一层 SVG；`animateRoutesTo` 用 `requestAnimationFrame` 对点坐标做线性插值加缓动。点击空白处触发 `click`（不带 `poi`）。
+**`mock` 适配器**（默认，`VITE_MAP_PROVIDER=mock`）：一个带网格背景的 `div`；用 Web 墨卡托公式自己做投影；支持鼠标 / 触摸拖动平移和滚轮 / 双指缩放（够用即可，不追求惯性）；标记是绝对定位的 DOM；路线是一层 SVG，支持真实 / 示例几何、虚线示意、点状连接和方向箭头。`animateRoutesTo` 只对示意弧线用 `requestAnimationFrame` 做线性插值加缓动，road / mock 几何直接按原形状切换或淡入。点击空白处触发 `click`（不带 `poi`）。
 
 **`tencent` 适配器**（`VITE_MAP_PROVIDER=tencent` 且有 `VITE_TENCENT_MAP_KEY`）：
 
 - 动态插入脚本 `https://map.qq.com/api/gljs?v=1.exp&key={KEY}` 加载 SDK，只在进入行程页时加载。
 - 地图：`TMap.Map`，`viewMode: "2D"`，关闭默认控件（缩放、比例尺、旋转等控件用我们自己的按钮），`mapStyleId` 取环境变量里的白天 / 黑夜样式 ID；切主题时调用设置样式 ID 的方法。
 - 标记：用 `TMap.DOMOverlay` 的子类承载 `createMarkerEl` 生成的元素，这样样式和动画完全由 CSS 控制。
-- 路线：`TMap.MultiPolyline`，每个 `RouteSpec` 对应一种样式（`tone.fill` 为线色，`tone.edge` 为 1px 边线色，宽度、圆角线帽、是否显示方向箭头）。`animateRoutesTo` 每帧算出插值后的点并更新几何。两条路线的弧线段数不同时，先把较少的一方补齐（重复最后一段）再插值。
+- 路线：`TMap.MultiPolyline`，按 `kind` / dimmed / tone 分样式（色值、实线 / 虚线 / 点线见 DESIGN §4.2）。`road` 直接绘制路径坐标，保持道路形状；异步更新用淡入或直接切换，不逐帧变形道路。`animateRoutesTo` 仅用于固定采样的示意弧线；段数不同时补齐较少的一方再插值，动画结束后删除预览。
+- 箭头：当前天的有效道路路径必须有方向指示。优先使用官方 `showArrow` / `arrowOptions`，不传不存在的颜色字段。文档只列出 width / height / space / animSpeed：原生箭头颜色不可调时，两主题都允许使用其静态默认色，需保证辨识度；5px 线上按实测缩小图标或在适配层加轻量屏幕空间箭头。不能延续 M4 的“因主题颜色不符而省略”作为 M6 完成态。示意 / 末端连接 / dimmed / 过期线不画箭头。
 - `click` 事件：腾讯地图在点到底图 POI 时事件对象里带 `poi`，原样透传。这样点选 POI 不消耗逆地址解析配额。
 - `setPadding`：用地图的视野偏移 / `fitBounds` 的 `padding` 选项实现。
 - 以上类名和选项是意图说明，实现前逐项对照腾讯 JavaScript API GL 的参考手册。
@@ -686,7 +762,7 @@ buildNavLinks(app: NavApp, dest: { name: string; lat: number; lng: number }, mod
 | 层 | 放什么 | 工具 |
 | --- | --- | --- |
 | 行程内容 | 天、站点、顺序、备注 | Yjs 文档。`useTrip()` 用 `useSyncExternalStore` 订阅，返回 `toSnapshot()` 的结果；未变化的天和站点对象保持引用不变，避免整列表重渲染 |
-| 服务端数据 | 我的信息、行程列表、搜索结果、路段数据 | TanStack Query |
+| 服务端数据 | 我的信息、行程列表、搜索结果、路段数字、道路几何与新鲜期 | TanStack Query；路径不进 Yjs / awareness / 撤销栈 |
 | 界面状态 | 选中的站点、活动的天、聚焦的天、面板 / 抽屉状态、主题、导航偏好 | Zustand。主题和导航偏好持久化到 `localStorage` |
 | 在场 | 其他人的选中与拖拽状态 | Hocuspocus provider 的 awareness，封装为 `usePresence()` |
 
@@ -717,7 +793,7 @@ buildNavLinks(app: NavApp, dest: { name: string; lat: number; lng: number }, mod
 **文案文件**
 
 - `locales/zh-CN.ts` 是基准，导出一个嵌套对象；`locales/en.ts` 必须满足 `typeof zhCN` 的类型（缺键或多键在类型检查阶段报错）。
-- 键按功能分组：`common`、`home`、`trip`、`itinerary`、`search`、`optimize`、`nav`、`share`、`go`、`errors`（按错误 `code`）、`a11y`（`aria-label` 与播报用语）。
+- 键按功能分组：`common`、`home`、`trip`、`itinerary`、`search`、`route`（路径状态 / 降级）、`optimize`、`nav`、`share`、`go`、`errors`（按错误 `code`）、`a11y`（`aria-label` 与播报用语）。
 - 插值用 i18next 的 `{{name}}` 语法。英文里涉及数量的文案用单复数形式（i18next 的 `_one` / `_other` 后缀），例如 "1 place" / "3 places"；中文只有一种形式。
 - 两种语言的固定文案见 DESIGN.md §7。
 
@@ -770,6 +846,8 @@ buildNavLinks(app: NavApp, dest: { name: string; lat: number; lng: number }, mod
 
 每个里程碑的"验收"是完成的定义。端到端用例放 `apps/web/e2e/`，全部基于 mock 地图和 mock 地理服务。
 
+**v1.3 执行顺序**：M0–M4 已完成（见 PROGRESS）；下一步仍是 **M5 → M6（含真实路线）→ M7 → M8 → 跳过 M9 → M10**。下文 M3/M4 的弧线是当时阶段成果，不再是产品最终形态；无需倒回去重做。M6 内部按“路径能力与缓存 → 展示与状态 → 排序联动 → 整体验收”推进；可在同一里程碑内并行实现不同模块，不跨里程碑施工。
+
 ### M0 · 工程基线
 
 - `git init`，加 `.gitignore`（`node_modules`、`dist`、`.env*`（保留 `.env.example`）、`*.db*`、`test-results`、`playwright-report`）。
@@ -808,7 +886,7 @@ buildNavLinks(app: NavApp, dest: { name: string; lat: number; lng: number }, mod
 
 ### M3 · 地图与选点
 
-- `features/map`：适配层类型、mock 适配器、`markerDom`、`MapCanvas`（把快照转成 `MarkerSpec[]` / `RouteSpec[]`）。弧线用 `arcPath`。
+- `features/map`：适配层类型、mock 适配器、`markerDom`、`MapCanvas`（把快照转成 `MarkerSpec[]` / `RouteSpec[]`）。本阶段先用 `arcPath` 示意弧线，M6 再扩展成道路路径 / 示意分层。
 - 列表与地图联动（DESIGN.md §5.4）：点卡片 → 地图飞到该点并高亮；点标记 → 列表滚动到该卡片并展开；点某天标题或地图上的 Day 标签 → 地图框选该天全部站点，其他天变淡。`setPadding` 随面板 / 抽屉状态更新。
 - `features/search`：定义前端的 `GeoClient` 接口，此阶段用内置夹具的 mock 实现（M4 换成 HTTP 实现）。
   - SearchBar：输入联想（250ms 防抖）、键盘上下选择、回车添加到活动的天、悬停结果时地图显示预览标记。
@@ -833,7 +911,7 @@ buildNavLinks(app: NavApp, dest: { name: string; lat: number; lng: number }, mod
 
 - 服务端接口的集成测试（用临时 SQLite 文件 + mock 地理服务）：建访客、建行程、列表、非成员访问返回 404、加入链接赋予正确角色、限流生效。
 - tencent 地理实现的单元测试：用录制的响应样例（自己按文档构造的 JSON）验证解析、缓存命中、`121` 触发降级。
-- 用根目录 `.env` 里的真实密钥手动跑一遍（`GEO_PROVIDER=tencent`、`VITE_MAP_PROVIDER=tencent`）：搜索有结果、逆地址解析有名称、`/route/legs` 返回 `source: "road"`、真地图能显示、点 POI 能直接取到名称。手动验证时控制调用次数（每个接口几次即可），结果记入 PROGRESS.md。真地图若因域名白名单等原因加载失败，记下报错并继续。
+- 用根目录 `.env` 里的真实密钥手动跑一遍（`GEO_PROVIDER=tencent`、`VITE_MAP_PROVIDER=tencent`）：搜索有结果、逆地址解析有名称、`/route/legs` 返回 `source: "road"`（此处仅代表路网数字，**不代表道路路径几何已完成**）、真地图能显示、点 POI 能直接取到名称。手动验证时控制调用次数（每个接口几次即可），结果记入 PROGRESS.md。真地图若因域名白名单等原因加载失败，记下报错并继续。
 
 ### M5 · 实时协同
 
@@ -850,19 +928,24 @@ buildNavLinks(app: NavApp, dest: { name: string; lat: number; lng: number }, mod
 - B 断网后编辑两处，恢复网络后 A 看到这两处修改。
 - 用只读链接加入的 C 看不到编辑入口，且服务端拒绝其写入。
 
-### M6 · 路程与智能排序
+### M6 · 路程、真实路线与智能排序
 
-- `packages/core`：`geo.ts`（估算、弧线）、`tsp.ts` 及单元测试（§7）。`format.ts` 已在 M1 完成。
-- 服务端：`/route/legs`、`/route/optimize`。
-- 前端：
-  - LegConnector 显示真实路段数据（先估算后替换，§7.5）；每天标题显示合计。
-  - 每天的出行方式切换；起点 / 终点固定开关（第一张和最后一张卡片上的锁形图标）。
-  - 智能排序按钮（每天一个，站点少于 3 个时禁用并提示原因）。点击 → 请求 → 按 DESIGN.md §5.3 的脚本播放动画 → `applyOrder` → 结果提示（节省的距离和时间、撤销按钮）。无改进时提示"当前顺序已经很顺了"。
+这是一个里程碑，内部按以下顺序集成；M4 已有的 `/route/legs` 和估算公式复用，不重复从零写：
 
-验收：
+1. **路径能力与缓存**：扩展 `GeoProvider.route`、腾讯三种方式、官方差分坐标解码、分钟→秒转换；增加共享 PathLeg schema、`POST /route/path`、逐段缓存 / single-flight / 队列 / 独立日预算 / 超时 / 部分失败。mock 带转折几何与故障注入不联网；`.env.example` 在实施时补 §14 的配置，不覆盖真实 `.env`。
+2. **展示与状态**：`features/route` 统一当前天路径 / 数字及合计；地图适配器支持 road / schematic / connector / mock，当前天真实线与方向箭头、部分失败虚线、末端连接、缓存状态和重试；更新 LegConnector、Day 标签、抽屉摘要。三种出行方式、顺序 / 坐标变化、跨天拖放、协同、撤销 / 重做使用同一指纹与增量缓存机制（§7.5）。
+3. **排序联动**：完成 `tsp.ts` 及 §7 的单测，`/route/optimize` 用矩阵求解；第一 / 最后一张卡片的锁定开关。按 DESIGN §5.3 用示意预览动画 → 仅一次 `applyOrder` → 请求新顺序道路路径 → 同源合计。无改进提示、预计节省、撤销和并发修改取消都要实现；不为动画去获取 n×n 条道路形状。
 
-- §7 列出的全部单元测试。
-- 端到端：一天里放 6 个故意打乱的夹具站点 → 点智能排序 → 顺序变为预期（mock 距离是确定的，预期顺序写死在用例里）→ 提示里出现节省的数字 → 点撤销恢复原顺序；固定起点后重新排序，第一站不变。
+**验收（本里程碑必须通过，不留到 M8 才补核心功能）**
+
+- 核心：§7 求解器的最优小样本、锁定、不变差和 40 点 <1 秒；路径 schema、腾讯解码的正负差分 / 无效 / 奇数数组 / 同点、三种方式分钟→秒、坐标顺序、签名路径末尾斜杠测试。
+- 服务端：临时 SQLite + mock 验证重复有向段 / 多客户端 single-flight、反向与方式隔离、只调用缺失段、缓存与到期、命中不扣额度、并发不超预算、队列 / 超时、单段失败与配额耗尽仍返回对应项；降级不写道路缓存；超大响应、整个请求限流 / 未授权的语义正确。
+- 端到端路径：3 站形成两条**有转折**的 mock 路径，`__raMap` 中坐标与返回夹具一致，箭头及序号正确，示例状态明确；数字来自同一 PathLeg。切换出行方式改变路径；两天只请求当前天路径，“看全部”不发全量路径请求。
+- 端到端交互：拖拽中 path / legs 请求为零，放下防抖后请求且服务端只算缺失段；取消不改文档；删除 / 切天 / 连续改方式 / 卸载后的迟到响应不覆盖；双浏览器协同变更后路径与各自当前文档一致且不向 Yjs 写几何。
+- 端到端降级：单段无路线、额度不足、离线、过期缓存、入口吸附差异分别可触发；实线 / 虚线和状态文案对应，不把道路首末点强拉到标记；重试去重且不刷屏。两语言 / 两主题与减少动态效果均覆盖。
+- 端到端排序：一天放 6 个打乱的夹具站点 → 排序到确定结果 → 新顺序路径更新 → 提示预计节省 → 撤销恢复顺序和对应路径；固定起点后第一站不变；动画期间收到协作者的相关变更则不应用旧排序；路径网络失败不抹掉已提交的顺序。增加“耗时更少但距离更长”的文案用例。
+- 真实腾讯低调用验收：选相距适当、可通行的 2–3 个点，三种方式各验证一次（驾车可用 3 点两段），核对道路转弯、方向箭头、起终点吸附和同源距离 / 时间；重复查看应命中缓存。只记录通过与否、状态类别和调用次数，不记密钥 / 签名 URL；权限或额度不足如实列为未通过 / 待验收，不用 mock 替代声称真实验收通过。
+- `npm run check`、`npm run e2e`、`npm run build` 通过后提交，并记录实际验证、偏离和剩余问题。M8 继续做 120 站大行程性能、全尺寸和真机打磨。
 
 ### M7 · 导航唤起
 
@@ -883,12 +966,12 @@ buildNavLinks(app: NavApp, dest: { name: string; lat: number; lng: number }, mod
 - 所有空状态、加载骨架、错误状态（DESIGN.md §4.9）。
 - 黑夜主题全面检查；英文界面全面检查（每个页面、对话框、菜单、Toast 都在英文下走一遍，修掉截断和错位）；`prefers-reduced-motion` 时关闭位移类动画。
 - 可访问性：键盘可完成"搜索加点 → 排序 → 导航"全流程；焦点可见；图标按钮有 `aria-label`；提示用 `aria-live`。
-- 性能：地图 SDK 与行程页代码分包懒加载；首页首屏 JS（gzip）不超过 200 KB；120 个站点的行程拖拽时不卡顿。
+- 性能：地图 SDK 与行程页代码分包懒加载；首页首屏 JS（gzip）不超过 200 KB；120 个站点、含详细道路几何的行程拖拽时不卡顿。复核当前天按需加载、路径内存预算、箭头随缩放 / 平移的开销和取消订阅；不得以删掉真实路线或方向指示来满足性能指标。
 - 首页引导区（DESIGN.md §9）。
 
 验收：DESIGN.md §10 的检查清单在 390×844 视口下、两种语言和两种主题下逐项通过；Lighthouse（移动端、首页）性能与可访问性均 ≥ 90；截图基线更新。
 
-### M9 · 出行执行模式（可选，需用户确认 D2 后才做）
+### M9 · 出行执行模式（可选，当前暂缓；再次明确确认 D2 后才做）
 
 - `/trip/:id/go?day=`：只显示当前站与下一站；当前站卡片突出备注；"已到达"后卡片滑走，下一站成为当前站，并露出大号"去这里"按钮。
 - 进度只存本地（`localStorage`，按行程 + 天），不写入共享文档。
@@ -921,7 +1004,7 @@ buildNavLinks(app: NavApp, dest: { name: string; lat: number; lng: number }, mod
 
 - 端到端一律使用 `VITE_MAP_PROVIDER=mock` 和 `GEO_PROVIDER=mock`，不访问外网。
 - 端到端默认把浏览器语言设为 `zh-CN`、主题设为白天，用例里用 `data-testid` 或角色定位元素，**不用界面文字定位**，这样同一批用例在英文下也能跑。另有一个项目把语言设为 `en` 跑冒烟用例（建行程 → 加点 → 排序 → 导航）。
-- mock 地图适配器在 `window.__raMap` 上暴露只读的测试钩子（当前中心、标记列表、路线列表），仅在开发 / 测试构建中存在。
+- mock 地图适配器在 `window.__raMap` 上暴露只读的测试钩子（当前中心、标记列表、路线列表，M6 含 dayId / kind / 几何 / 箭头状态），仅在开发 / 测试构建中存在。道路解析单测用按官方格式构造的响应，端到端用确定性转折夹具；另外拦截 / 注入延迟乱序响应与配额失败，不能只断言“地图上有线”。
 - 修 bug 时先补一个能复现的测试。
 
 ---
@@ -930,7 +1013,10 @@ buildNavLinks(app: NavApp, dest: { name: string; lat: number; lng: number }, mod
 
 | 项 | 说明 | 应对 |
 | --- | --- | --- |
-| 腾讯个人开发者配额 | 2025 年 4 月下调过，公开文档里的"每日 10,000 次"可能已不准确，实际数字需登录控制台查看（P3） | 缓存、防抖、点选 POI 不走逆地址解析、额度用尽自动降级；适配层可换供应商 |
+| 腾讯个人开发者配额 | 2025 年 4 月下调过，公开文档里的“每日 10,000 次”可能已不准确；路线规划三种方式的权限 / 日额度 / QPS 也要以控制台为准（P3） | 仅当前天取路径、逐段缓存与 single-flight、防抖 / 全局队列 / 独立预算、明确示意降级；不预设个人配额必然不够 |
+| 路线与数字不一致 | 矩阵数字不是特定 polyline 的承诺；驾车路况及算路时刻会变化 | PathLeg 原子缓存几何与同源数字、有限 TTL；排序收益按同一矩阵比较并标“预计”，路径合计不与其混算 |
+| 吸附与不可达 | POI 中心可能在建筑或封闭区域，三种方式的推荐路线和端点可能不同 | 不捏造入口或实线补接；中性点状连接 + 提示、局部降级；不承诺图上路线一定可通行 |
+| 大型路径 / 路由动画 | 路径点数比弧线多，逐点变形会穿建筑并加重负担 | 保持道路几何、淡入替换、预览才插值；数据量预算与 M8 详细几何性能验收 |
 | 地图服务的商业授权 | 腾讯和高德都规定：以商业目的使用需购买商业授权。免费试用没问题，开始收费（例如会员）前必须处理 | 本期不涉及；上线收费功能前由用户评估 |
 | 微信内置浏览器拦截 scheme | 高德文档明确说明微信、QQ 内无法调起 App | §9.2 的降级；小程序端上线后这个场景由小程序承担 |
 | 腾讯 JS API GL 的具体 API | 本方案按记忆描述，可能与当前版本有出入 | 实现前对照参考手册；适配层把差异限制在一个文件里 |
@@ -958,6 +1044,12 @@ TENCENT_WEB_SK=                            # 浏览器 Key 的 SK，仅服务端
 GEO_DAILY_LIMIT_SUGGEST=800                # 保守默认值，按控制台实际额度的 80% 填
 GEO_DAILY_LIMIT_REVERSE=800
 GEO_DAILY_LIMIT_MATRIX_PAIRS=4000
+# M6 增补：以下是应用预算，不是腾讯承诺的免费额度；0 可关闭该方式的新上游调用
+GEO_DAILY_LIMIT_ROUTE_DRIVING=200
+GEO_DAILY_LIMIT_ROUTE_WALKING=200
+GEO_DAILY_LIMIT_ROUTE_BICYCLING=200
+GEO_ROUTE_QPS=1                            # 三种方式共用的保守启动速率；以控制台更低的限制为准
+GEO_ROUTE_CONCURRENCY=2                    # 全进程共用，不按每个用户分别放大
 
 # ── web（Vite，只有 VITE_ 前缀的会进前端）──
 VITE_MAP_PROVIDER=mock                     # mock | tencent
@@ -976,6 +1068,10 @@ VITE_TENCENT_STYLE_DARK=                   # 例 style2
 - JavaScript API GL 参考手册（地图）：https://lbs.qq.com/webApi/javascriptGL/glDoc/docIndexMap
 - 个性化地图：https://lbs.qq.com/webApi/javascriptGL/glGuide/glCustommap
 - WebService 批量距离计算（矩阵）：https://lbs.qq.com/service/webService/webServiceGuide/route/webServiceMatrix
+- WebService 路线规划（三种方式、polyline 解码、道路吸附）：https://lbs.qq.com/service/webService/webServiceGuide/route/webServiceRoute
+- JavaScript API GL 折线、样式与箭头：https://lbs.qq.com/webApi/javascriptGL/glDoc/glDocVector
+- 本地官方文档快照（2026-12-06，若工作区提供）：`docs/qqmap_docs_20261206/01_地图服务API.md` §20.2–20.4、§20.8–20.10；`04_Web端.md` 的“实战路线规划”、`PolylineStyle`、`ArrowOptions`。快照不是项目需求来源；SDK 接口实现时仍需核对当前官方版本。
+- 用户提供的文档 / 工具 MCP：`qqmap-docs`（`https://mcp.pingu.cc.cd/qqmap/mcp`），可用时与本地快照共同查证；连接失败不阻塞开发，不能把 MCP 未连通当作腾讯路线 API 不支持。
 - WebService 配额说明（公开版，可能过时）：https://lbs.qq.com/webservice_v1/guide-quota.html
 - 配额调整公告（2025-03-18）：https://lbs.qq.com/news/lbs/DeveloperInterfaceQuotaUpdated
 - URI API · 网页端路线规划：https://lbs.qq.com/webApi/uriV1/uriGuide/uriWebRoute
