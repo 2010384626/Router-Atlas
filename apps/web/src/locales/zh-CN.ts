@@ -275,12 +275,27 @@ export const zhCN = {
 
   go: {
     start: "开始这一天",
+    startHint: "长按开始这一天，也可以按回车",
     progress: "第 {{index}} / {{total}} 站",
     go: "去这里",
     arrived: "已到达",
     upNext: "下一站",
     complete: "今天的行程走完了",
     backToTrip: "回到行程",
+    previous: "上一站",
+    swipeHint: "向右滑动卡片，也可以回到上一站",
+    nextSummary: "下一站 · {{summary}}",
+    progressLabel: "出行进度",
+    progressValue: "已推进 {{count}} / {{total}} 站",
+    announce: "第 {{index}} / {{total}} 站：{{name}}",
+    completeSummary_one: "{{count}} 个地方 · {{distance}}",
+    completeSummary_other: "{{count}} 个地方 · {{distance}}",
+    empty: "这一天还没有安排地方",
+    emptyHint: "回到行程，添加想去的地方后再出发。",
+    dayMissing: "找不到这一天",
+    dayMissingHint: "这一天可能已被删除，回到行程重新选择。",
+    localProgress: "进度只保存在这台设备，不会影响同伴。",
+    storageUnavailable: "暂时无法保存进度。离开后返回可继续，刷新或关闭页面会丢失。",
   },
 
   /** 按服务端错误 code 取文案（code 的全集见 packages/core/src/schema.ts 的 ERROR_CODES） */

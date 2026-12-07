@@ -7,6 +7,7 @@ import { RouteErrorBoundary, RouteLoading } from "./routes/route-state"
 const TripRoute = lazy(() =>
   import("./routes/trip").then((module) => ({ default: module.TripRoute })),
 )
+const GoRoute = lazy(() => import("./routes/go").then((module) => ({ default: module.GoRoute })))
 const JoinRoute = lazy(() =>
   import("./routes/link-entry").then((module) => ({ default: module.JoinRoute })),
 )
@@ -37,6 +38,7 @@ function AppRoutes() {
         <Routes>
           <Route path="/" element={<HomeRoute />} />
           <Route path="/trip/:tripId" element={<TripRoute />} />
+          <Route path="/trip/:tripId/go" element={<GoRoute />} />
           <Route path="/join/:token" element={<JoinRoute />} />
           <Route path="/transfer/:token" element={<TransferRoute />} />
           {DevKitRoute && <Route path="/dev/kit" element={<DevKitRoute />} />}

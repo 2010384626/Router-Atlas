@@ -262,12 +262,28 @@ export const en: Messages = {
 
   go: {
     start: "Start this day",
+    startHint: "Hold to start this day, or press Enter",
     progress: "Place {{index}} of {{total}}",
     go: "Go",
     arrived: "Arrived",
     upNext: "Up next",
     complete: "Day complete",
     backToTrip: "Back to trip",
+    previous: "Previous place",
+    swipeHint: "Swipe right on the card to return to the previous place",
+    nextSummary: "Up next · {{summary}}",
+    progressLabel: "Day progress",
+    progressValue: "{{count}} of {{total}} places advanced",
+    announce: "Place {{index}} of {{total}}: {{name}}",
+    completeSummary_one: "{{count}} place · {{distance}}",
+    completeSummary_other: "{{count}} places · {{distance}}",
+    empty: "No places for this day yet",
+    emptyHint: "Go back to the trip and add places before starting.",
+    dayMissing: "Day not found",
+    dayMissingHint: "This day may have been deleted. Go back to the trip and choose another.",
+    localProgress: "Progress stays on this device and does not affect your companions.",
+    storageUnavailable:
+      "Progress cannot be saved. You can return in this tab, but reloading or closing it will lose progress.",
   },
 
   errors: {

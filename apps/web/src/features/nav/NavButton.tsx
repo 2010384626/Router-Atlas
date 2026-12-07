@@ -19,6 +19,8 @@ export interface NavButtonProps {
   /** Unscheduled places have no day mode and use driving. */
   mode?: TravelMode
   active?: boolean
+  /** Execution mode shares the same launch logic, with a full-width 56px action. */
+  variant?: "icon" | "primary"
   showChooserCaret?: boolean
   onGo?: () => void
   onChooseApp?: () => void
@@ -35,6 +37,7 @@ export function NavButton({
   destination,
   mode = "driving",
   active = false,
+  variant = "icon",
   showChooserCaret = false,
   onGo,
   onChooseApp,
@@ -174,17 +177,18 @@ export function NavButton({
             else chooseApp()
           }}
           className={cn(
-            "relative grid size-8 shrink-0 select-none place-items-center rounded-full bg-brand-tint text-brand-text max-md:size-10",
-            "max-md:before:absolute max-md:before:-inset-0.5 max-md:before:rounded-full [-webkit-touch-callout:none]",
+            "relative flex select-none items-center justify-center rounded-full [-webkit-touch-callout:none]",
             "transition-[background-color,color,box-shadow] duration-200 ease-ra",
-            "hover:bg-brand hover:text-on-brand hover:shadow-(--shadow-brand)",
-            "data-active:bg-brand data-active:text-on-brand data-active:shadow-(--shadow-brand)",
+            variant === "primary"
+              ? "h-14 w-full gap-2 bg-brand px-4 text-label font-semibold text-on-brand shadow-(--shadow-brand) hover:bg-brand-hover"
+              : "size-8 shrink-0 bg-brand-tint text-brand-text max-md:size-10 max-md:before:absolute max-md:before:-inset-0.5 max-md:before:rounded-full hover:bg-brand hover:text-on-brand hover:shadow-(--shadow-brand) data-active:bg-brand data-active:text-on-brand data-active:shadow-(--shadow-brand)",
           )}
         >
           <Navigation
             aria-hidden="true"
             className="size-4 -translate-x-px translate-y-px fill-current"
           />
+          {variant === "primary" && t("nav.go")}
         </motion.button>
       </Tooltip>
       {mobile && (
@@ -192,7 +196,7 @@ export function NavButton({
           {t("nav.changeAppHint")}
         </span>
       )}
-      {showChooserCaret && (
+      {(showChooserCaret || variant === "primary") && (
         <button
           type="button"
           data-testid="nav-button-caret"
@@ -207,8 +211,8 @@ export function NavButton({
           }}
           className={cn(
             "relative grid h-8 w-6 shrink-0 place-items-center rounded-full text-ink-3 hover:text-ink before:absolute before:inset-y-0 before:-inset-x-1",
-            "opacity-0 transition-opacity duration-200 ease-ra",
-            "group-hover/stop:opacity-100 group-focus-within/stop:opacity-100 focus-visible:opacity-100",
+            variant === "primary" ? "ms-2 opacity-100" : "opacity-0",
+            "transition-opacity duration-200 ease-ra group-hover/stop:opacity-100 group-focus-within/stop:opacity-100 focus-visible:opacity-100",
             open && "opacity-100",
             "max-md:hidden",
           )}

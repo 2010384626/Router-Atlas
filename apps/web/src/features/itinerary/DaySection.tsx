@@ -8,7 +8,7 @@ import {
   type TravelMode,
 } from "@route-atlas/core"
 import { estimateLeg } from "@route-atlas/core/geo"
-import { CalendarDays, Ellipsis, PencilLine, Trash2, WandSparkles } from "lucide-react"
+import { CalendarDays, Ellipsis, PencilLine, Play, Trash2, WandSparkles } from "lucide-react"
 import { Fragment, memo, type ReactNode, type RefObject, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Button } from "@/components/ui/button"
@@ -68,7 +68,7 @@ export interface DaySectionProps {
   /** 聚焦态：标题行 --day-N-tint 底 */
   focused?: boolean
   collapsed?: boolean
-  /** 只读角色：没有手柄、菜单、出行方式、智能排序，空的一天也不显示添加提示 */
+  /** 只读角色：没有编辑操作；仍可进入个人执行模式。空的一天不显示添加提示。 */
   readOnly?: boolean
   /** 卡片可以拖动（必须在 ItineraryList 的 DndContext 里） */
   draggable?: boolean
@@ -229,9 +229,12 @@ export const DaySection = memo(function DaySection({
       >
         {headerMain}
         <div className="flex shrink-0 items-center">
-          {!readOnly && (
+          {(!readOnly || handlers?.startDay) && (
             <DayMenu
               triggerRef={moreRef}
+              readOnly={readOnly}
+              onStartDay={handlers?.startDay ? () => handlers.startDay?.(day.id) : undefined}
+              canStart={stopCount > 0 && !structureLocked}
               mode={day.mode}
               structureLocked={structureLocked}
               canOptimize={canOptimize}
@@ -379,6 +382,9 @@ export const DaySection = memo(function DaySection({
 /** 天的更多菜单：重命名、设置日期、出行方式（单选）、智能排序、删除这一天 */
 function DayMenu({
   triggerRef,
+  readOnly,
+  onStartDay,
+  canStart,
   mode,
   structureLocked,
   canOptimize,
@@ -389,6 +395,9 @@ function DayMenu({
   onDelete,
 }: {
   triggerRef: RefObject<HTMLButtonElement | null>
+  readOnly: boolean
+  onStartDay?: () => void
+  canStart: boolean
   mode: TravelMode
   structureLocked: boolean
   canOptimize: boolean
@@ -425,66 +434,80 @@ function DayMenu({
         }
       />
       <DropdownMenuContent align="end" finalFocus={() => !keepFocus.current}>
-        <DropdownMenuItem
-          data-testid="day-menu-rename"
-          icon={<PencilLine />}
-          onClick={handOff(onRename)}
-        >
-          {t("itinerary.dayMenu.rename")}
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          data-testid="day-menu-set-date"
-          icon={<CalendarDays />}
-          onClick={handOff(onSetDate)}
-        >
-          {t("itinerary.dayMenu.setDate")}
-        </DropdownMenuItem>
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger data-testid="day-menu-travel-mode" icon={<ModeIcon />}>
-            {t("itinerary.dayMenu.travelMode")}
-          </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent>
-            <DropdownMenuRadioGroup
-              value={mode}
-              onValueChange={(value: TravelMode) => onModeChange(value)}
+        {onStartDay && (
+          <DropdownMenuItem
+            data-testid="day-menu-go"
+            icon={<Play />}
+            disabled={!canStart}
+            onClick={handOff(onStartDay)}
+          >
+            {t("go.start")}
+          </DropdownMenuItem>
+        )}
+        {!readOnly && (
+          <>
+            <DropdownMenuItem
+              data-testid="day-menu-rename"
+              icon={<PencilLine />}
+              onClick={handOff(onRename)}
             >
-              {TRAVEL_MODES.map((value) => {
-                const Icon = MODE_ICONS[value]
-                return (
-                  <DropdownMenuRadioItem
-                    key={value}
-                    value={value}
-                    disabled={structureLocked}
-                    // 选了出行方式就完成了：关掉整个菜单（Base UI 的单选项默认不关）
-                    closeOnClick
-                    data-testid={`day-menu-mode-${value}`}
-                    icon={<Icon />}
-                  >
-                    {t(`itinerary.mode.${value}`)}
-                  </DropdownMenuRadioItem>
-                )
-              })}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
-        <DropdownMenuItem
-          data-testid="day-menu-optimize"
-          icon={<WandSparkles />}
-          disabled={!canOptimize}
-          onClick={onOptimize}
-        >
-          {t("itinerary.dayMenu.optimize")}
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          data-testid="day-menu-delete"
-          disabled={structureLocked}
-          icon={<Trash2 />}
-          variant="danger"
-          onClick={handOff(onDelete)}
-        >
-          {t("itinerary.dayMenu.delete")}
-        </DropdownMenuItem>
+              {t("itinerary.dayMenu.rename")}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              data-testid="day-menu-set-date"
+              icon={<CalendarDays />}
+              onClick={handOff(onSetDate)}
+            >
+              {t("itinerary.dayMenu.setDate")}
+            </DropdownMenuItem>
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger data-testid="day-menu-travel-mode" icon={<ModeIcon />}>
+                {t("itinerary.dayMenu.travelMode")}
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>
+                <DropdownMenuRadioGroup
+                  value={mode}
+                  onValueChange={(value: TravelMode) => onModeChange(value)}
+                >
+                  {TRAVEL_MODES.map((value) => {
+                    const Icon = MODE_ICONS[value]
+                    return (
+                      <DropdownMenuRadioItem
+                        key={value}
+                        value={value}
+                        disabled={structureLocked}
+                        // 选了出行方式就完成了：关掉整个菜单（Base UI 的单选项默认不关）
+                        closeOnClick
+                        data-testid={`day-menu-mode-${value}`}
+                        icon={<Icon />}
+                      >
+                        {t(`itinerary.mode.${value}`)}
+                      </DropdownMenuRadioItem>
+                    )
+                  })}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+            <DropdownMenuItem
+              data-testid="day-menu-optimize"
+              icon={<WandSparkles />}
+              disabled={!canOptimize}
+              onClick={onOptimize}
+            >
+              {t("itinerary.dayMenu.optimize")}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              data-testid="day-menu-delete"
+              disabled={structureLocked}
+              icon={<Trash2 />}
+              variant="danger"
+              onClick={handOff(onDelete)}
+            >
+              {t("itinerary.dayMenu.delete")}
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )

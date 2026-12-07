@@ -22,6 +22,7 @@ export interface ItineraryListProps {
   peers?: PeerMaps
   dayRoutes?: DayRoutesState
   onOptimize?: (dayId: string) => void
+  onStartDay?: (dayId: string) => void
   className?: string
 }
 
@@ -40,6 +41,7 @@ export function ItineraryList({
   peers,
   dayRoutes,
   onOptimize,
+  onStartDay,
   className,
 }: ItineraryListProps) {
   const { t } = useTranslation()
@@ -60,8 +62,8 @@ export function ItineraryList({
     displayDays.map((day) => day.stops.map((stop) => stop.id).join(",")).join(";"),
     Boolean(dnd.active),
   )
-  const latest = useRef({ snapshot, actions, onOptimize })
-  latest.current = { snapshot, actions, onOptimize }
+  const latest = useRef({ snapshot, actions, onOptimize, onStartDay })
+  latest.current = { snapshot, actions, onOptimize, onStartDay }
 
   /** 引用稳定的回调：卡片与分区都被 memo，回调不变它们就不用重渲染 */
   const handlers = useMemo<ItineraryHandlers>(() => {
@@ -88,6 +90,7 @@ export function ItineraryList({
         act().removeDay(dayId)
       },
       optimizeDay: (dayId) => latest.current.onOptimize?.(dayId),
+      startDay: onStartDay ? (dayId) => latest.current.onStartDay?.(dayId) : undefined,
       renameStop: (stopId, name) => act().renameStop(stopId, name),
       setStopNote: (stopId, note) => act().setStopNote(stopId, note),
       removeStop: (stopId) => {
@@ -105,7 +108,7 @@ export function ItineraryList({
         act().moveStop(stopId, { dayId: groupId, index })
       },
     }
-  }, [capture])
+  }, [capture, onStartDay])
 
   /** "移到…"的目标：各天（色点 + 名字或 "Day N"）与待安排；放满的天禁用 */
   const moveTargetsRef = useRef<MoveTarget[]>([])

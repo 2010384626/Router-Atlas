@@ -9,7 +9,7 @@ import {
 import { useMutation } from "@tanstack/react-query"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { useParams, useSearchParams } from "react-router"
+import { useNavigate, useParams, useSearchParams } from "react-router"
 import type * as Y from "yjs"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
@@ -46,6 +46,7 @@ import { MobileTopBar } from "./MobileTopBar"
 import { PanelFooter } from "./PanelFooter"
 import { PanelHeader } from "./PanelHeader"
 import { ReadOnlyBanner } from "./ReadOnlyBanner"
+import { StartDaySummary } from "./StartDaySummary"
 import { type SyncState, SyncStatus } from "./SyncStatus"
 import { TripLoading } from "./TripLoading"
 import { TripNotFound } from "./TripNotFound"
@@ -108,6 +109,13 @@ function TripEditor({ doc, detail, me }: { doc: Y.Doc; detail: TripDetail; me: M
   usePruneTripUi(snapshot)
   const { t } = useTranslation()
   const [searchParams, setSearchParams] = useSearchParams()
+  const navigate = useNavigate()
+  const startDay = useCallback(
+    (dayId: string) => {
+      void navigate(`/trip/${detail.id}/go?${new URLSearchParams({ day: dayId })}`)
+    },
+    [detail.id, navigate],
+  )
   const titleMutation = useMutation({
     mutationFn: (title: string) => renameTrip(detail.id, title),
     // PATCH updates the server's live document. Neither a late response nor stale REST
@@ -288,6 +296,7 @@ function TripEditor({ doc, detail, me }: { doc: Y.Doc; detail: TripDetail; me: M
               snapshot={snapshot}
               dayRoutes={dayRoutes}
               onOptimize={optimizeDay}
+              onStartDay={startDay}
               actions={actions}
               readOnly={readOnly}
               peers={presence.peers}
@@ -352,6 +361,7 @@ function TripEditor({ doc, detail, me }: { doc: Y.Doc; detail: TripDetail; me: M
             snapshot={snapshot}
             dayRoutes={dayRoutes}
             onOptimize={optimizeDay}
+            onStartDay={startDay}
             readOnly={readOnly}
             syncState={collaboration.syncState}
           />
@@ -398,12 +408,14 @@ function DrawerSummary({
   syncState,
   dayRoutes,
   onOptimize,
+  onStartDay,
 }: {
   snapshot: TripSnapshot
   readOnly: boolean
   syncState: SyncState
   dayRoutes: DayRoutesState
   onOptimize: (dayId: string) => void
+  onStartDay: (dayId: string) => void
 }) {
   const lang = useLang()
   const { t } = useTranslation()
@@ -426,9 +438,13 @@ function DrawerSummary({
         </div>
         {day.stops.length > 1 && dayRoutes.current && (
           <>
-            <p data-testid="drawer-route-total" className="mt-1 text-caption text-ink-2">
+            <StartDaySummary
+              dayId={day.id}
+              enabled={drawerSnap === "collapsed" && !optimizingDayId}
+              onStart={onStartDay}
+            >
               {formatLegSummary(lang, dayRoutes.current.total)}
-            </p>
+            </StartDaySummary>
             <RouteStatus
               route={dayRoutes.current}
               compact

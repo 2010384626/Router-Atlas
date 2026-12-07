@@ -251,7 +251,8 @@ export function MobileDrawer({
       const onHandle = target?.closest('[data-testid="drawer-handle"]')
       if (
         !onHandle &&
-        (!target?.closest('[data-testid="drawer-summary"]') || target.closest(BLOCKED_TARGET))
+        (!target?.closest('[data-testid="drawer-summary"]') ||
+          (target.closest(BLOCKED_TARGET) && !target.closest('[data-drawer-gesture="true"]')))
       )
         return
       if (!event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) return

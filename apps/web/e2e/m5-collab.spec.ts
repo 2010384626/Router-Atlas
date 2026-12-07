@@ -254,7 +254,6 @@ test("M5: 只读邀请隐藏所有编辑入口，升级编辑链接后不被旧�
       "search-input",
       "stop-card-handle",
       "stop-card-more",
-      "day-section-more",
       "add-day",
       "undo",
       "dev-add-samples",
@@ -263,6 +262,13 @@ test("M5: 只读邀请隐藏所有编辑入口，升级编辑链接后不被旧�
     ]) {
       await expect(viewer.getByTestId(testId)).toHaveCount(0)
     }
+    // M9 is personal viewing/navigation, not an edit permission. No editing menu items leak.
+    await viewer.getByTestId("day-section-more").first().click()
+    await expect(viewer.getByTestId("day-menu-go")).toBeVisible()
+    await expect(viewer.getByRole("menuitem")).toHaveCount(1)
+    for (const testId of ["day-menu-rename", "day-menu-delete", "day-menu-optimize"])
+      await expect(viewer.getByTestId(testId)).toHaveCount(0)
+    await viewer.keyboard.press("Escape")
     await cards(viewer).first().getByTestId("stop-card-body").click()
     await expect(viewer.getByTestId("stop-card-note")).toHaveCount(0)
     const response = await viewer.request.patch(`/api/trips/${id}`, {

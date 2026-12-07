@@ -75,6 +75,8 @@ export interface ItineraryHandlers {
   removeDay?: (dayId: string) => void
   /** 智能排序（M6 接上；M2 不做任何事） */
   optimizeDay?: (dayId: string) => void
+  /** Personal execution progress; available to viewers and never a document action. */
+  startDay?: (dayId: string) => void
   renameStop?: (stopId: string, name: string) => void
   setStopNote?: (stopId: string, note: string) => void
   removeStop?: (stopId: string) => void
