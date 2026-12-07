@@ -364,7 +364,8 @@ export class TencentMapAdapter implements MapAdapter {
   }
 
   private styleId(theme: "light" | "dark") {
-    return (theme === "light" ? this.config.lightStyle : this.config.darkStyle) || "DEFAULT"
+    const configured = (theme === "light" ? this.config.lightStyle : this.config.darkStyle).trim()
+    return configured || (theme === "light" ? "LIGHT" : "DARK")
   }
 
   private latLng(point: LatLng): TencentLatLng {

@@ -213,10 +213,10 @@ function frameAt(time: number) {
   for (const callback of callbacks) callback(time)
 }
 
-async function mount() {
-  const adapter = new TencentMapAdapter(config, async () => sdk)
+async function mount(mapConfig = config, theme: "light" | "dark" = "light") {
+  const adapter = new TencentMapAdapter(mapConfig, async () => sdk)
   adapters.push(adapter)
-  const promise = adapter.mount(host as unknown as HTMLElement, init)
+  const promise = adapter.mount(host as unknown as HTMLElement, { ...init, theme })
   await Promise.resolve()
   const map = FakeMap.instances.at(-1)
   if (!map) throw new Error("Expected map creation")
@@ -289,6 +289,45 @@ describe("Tencent API boundary", () => {
     adapter.setTheme("dark")
     expect(map.styleId).toBe("style2")
     expect(FakeMap.instances).toHaveLength(1)
+  })
+
+  it("starts with the built-in dark basemap when no styles are configured", async () => {
+    const { map } = await mount({ ...config, lightStyle: "", darkStyle: "" }, "dark")
+    expect(map.options.mapStyleId).toBe("DARK")
+  })
+
+  it("switches built-in themes for blank styles while preserving the view and overlays", async () => {
+    const { adapter, map, line } = await mount({ ...config, lightStyle: "  ", darkStyle: "\t" })
+    expect(map.styleId).toBe("LIGHT")
+    const center = { lat: 30.7, lng: 104.05 }
+    adapter.flyTo({ center, zoom: 15 }, { duration: 0 })
+    adapter.setPadding({ left: 412, right: 16, top: 80, bottom: 16 })
+    adapter.setMarkers([{ id: "stop-1", kind: "stop", position: center, label: "1", tone }])
+    adapter.setRoutes([route])
+    const overlay = [...map.overlays][0]
+    const geometries = line.geometries
+
+    adapter.setTheme("dark")
+    expect(map.styleId).toBe("DARK")
+    adapter.setTheme("light")
+    expect(map.styleId).toBe("LIGHT")
+    expect(FakeMap.instances).toHaveLength(1)
+    expect(FakePolyline.instances).toHaveLength(1)
+    expect(adapter.getCenter()).toEqual(center)
+    expect(adapter.getZoom()).toBe(15)
+    expect(map.offset).toEqual({ x: 198, y: 32 })
+    expect([...map.overlays]).toEqual([overlay])
+    expect(overlay?.destroyed).toBe(false)
+    expect(line.geometries).toBe(geometries)
+  })
+
+  it("keeps a configured custom style when the other theme uses its built-in fallback", async () => {
+    const { adapter, map } = await mount({ ...config, lightStyle: " style1 ", darkStyle: "" })
+    expect(map.options.mapStyleId).toBe("style1")
+    adapter.setTheme("dark")
+    expect(map.styleId).toBe("DARK")
+    adapter.setTheme("light")
+    expect(map.styleId).toBe("style1")
   })
 
   it("centers selections and fits bounds inside the area unobscured by the panel", async () => {
