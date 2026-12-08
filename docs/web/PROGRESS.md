@@ -619,3 +619,44 @@
 - Device hub 的 Agent device access 在本环境关闭，不能做实体设备验收。M7 三家地图在 iOS / Android / 微信的唤起、真相机扫码，M8 / M9 触摸手感 / 安全区 / 读屏及手机真实 SDK 继续列为待验；不以 Chromium 替代。
 - 无离线应用壳的冷启动、256KiB 单消息 / 1MiB 文档上限、意外强杀时防抖落盘窗口、个人进度不跨设备同步等已知边界不变。
 - `.env` / `.env.local` 未修改、未跟踪；真实 Key / SK、Cookie / token 未输出，原腾讯资料未修改 / 提交。临时日志在 `.chrome-tmp/pre-m10-{check,build,e2e,motion,performance,lighthouse,production}.log`，可由 ACCEPTANCE 的命令重建。
+
+---
+
+## M10 · 容器部署、在线备份与正式上线（2026-12-08）
+
+**最终结论：M10 实现与以下部署验收完成，正式站为 https://trip.pingu.cc.cd 。M0–M10 代码均已落地；历史设备 / 外部配置边界继续保留，不把本轮上线当作全部实体设备验收通过。**
+
+**完成与提交**
+
+- 开工完整核对 PLAN v1.4、DESIGN v2.2、Git 及本记录，确认 M0–M9 已验收，M10 尚未实施。两个子任务起草静态托管、容器与备份，期间因用户停止 / 提供方错误中断；主任务接续完成集成、备份安全修补与全部服务器操作，没有跨里程碑增加功能。
+- 实现提交：`51be868 feat: 完成 M10 容器部署、在线备份与公网验收`。按 PLAN §0 先通过完整 `npm run check` 并提交实现，再追加本段。详细运维见 [DEPLOY.md](./DEPLOY.md)，实际环境和证据见 [DEPLOYMENT-2026-12-08.md](./DEPLOYMENT-2026-12-08.md)。
+- 生产 server 按自身模块路径托管 web dist，与启动 cwd 无关；SPA 深链接回退，API / collab / 缺失资源不回 HTML，HTML no-cache、指纹资源 immutable，HEAD / byte range 支持，隐藏文件、畸形路径、目录穿越与外逃符号链接拒绝。
+- 多阶段 Dockerfile、严格上下文白名单、应用 + Caddy + backup Compose。ARM64 实测构建，最终镜像无开发源码 / 编译器 / Vite / `.env`；只包含生产依赖、构建产物、迁移和运维脚本。app 非 root UID 1000、只读根、healthcheck、SIGTERM 优雅关闭；数据库启动自动迁移、WAL 与持久目录卷。
+- 每日在线备份 sidecar 无网络、无应用秘密，以 SQLite online backup API 读取含 WAL 的一致快照；UTC 19:00（北京时间 03:00）、启动补当日，保留 14 个 UTC 日期；完整性检查、flush 与原子无覆盖发布、同秒多快照不覆盖，只清理自有严格命名文件。恢复仅写全新数据库 / 卷，拒绝已有目标及 WAL，不覆盖原库。
+- `verify:deployment` 真实 Chromium 双上下文 seed / verify / cleanup，可验证实际容器、浏览器 Cookie、HTTP / WS、深链接与重启恢复；`verify:production` 新增静态托管断言。`test:backup` 7 条真实临时 SQLite 用例纳入根 check。
+
+**最终验证**
+
+- `npm run check` 最终连续通过：三 workspace 类型、Biome **347 文件**、Vitest **64 文件 / 990 条**，另备份测试 **7/7**，双语 **409 键 / 13 错误码**检查通过；`git diff --check` 和提交内容秘密值匹配检查通过。
+- 全量 Playwright 最终 **126/126**；首次 125/126 的只读升级键盘拖拽断言原样重复 **3/3** 通过后，完整重跑通过。未修改视觉基线、放宽断言或增加自动重试。单元全仓并发时复现原测试客户端“socket 创建后等待票据导致漏掉 open 事件”的确定性问题；新增先打开 socket 的回归先失败，再只修测试 readyState 判断，未改生产协同或 5 秒超时。
+- 本机 mock `npm run build`、实际 server `verify:production` **12/12 环节**通过；最终 mock / Tencent 两套 ARM64 Docker 镜像构建成功。Vite 原始包大小警告保留，首页 gzip 预算用现有 e2e 硬门限验证。
+- 本机无 Docker：在用户服务器用隔离 mock Compose，经 SSH 隧道访问 localhost 高端口完成“建行程 → 搜索三处 → 分享到独立浏览器 → 双向备注同步”；真实 SIGTERM 退出 **0、OOM=false**，重新创建容器后原会话、顺序、内容、邀请与同步恢复。正式 HTTPS 域名同样完成该链路、重建及最终发布后的重复验收；Cookie Secure / HttpOnly / SameSite=Lax 均正确。
+- 正式真实腾讯搜索、SDK 底图、双主题与道路箭头已查看截图；驾车 / 步行 / 骑行各两段，共 **6 次**规划调用，重复命中缓存，几何 / 距离 / 耗时 / 时间戳一致，legs 同源。英文夜间 390×844 执行模式推进、刷新保持已验证（浏览器模拟）。
+- 实际在线备份恢复到全新隔离卷，**8 张表**（包括 Yjs 二进制、身份 / 成员 / 原邀请 / 缓存）逐表一致；恢复卷重新启动后独立浏览器会话、邀请与协同通过。正式 backup 已运行且健康，清理验收行程后再次生成备份。测试验证 20 个日期准确保留 14 个，未知文件不删除。
+- Nginx 本域配置验证通过，公网 HTTP 308 → HTTPS，源站真实证书校验通过；Certbot 最终 **dry-run 续期成功**、timer active。首次 dry-run 因 SSH 在随机延迟期间断开产生 BrokenPipe，改为无随机等待、服务端输出后重跑，不以中断结果冒充通过。
+- 验收结束清理测试行程和私有 Cookie / 邀请状态文件，停止测试栈、移除仅本次创建的 5 个测试卷及 SSH 隧道；正式 app / Caddy / backup 保持运行。原其他站点不停止，腾讯资料与本机 `.env` / `.env.local` 不改、不提交。
+
+**偏离与配置决定**
+
+1. 服务器已有 Nginx 占 80 / 443，不能替换而影响其他服务。本次新增独立 vhost，公网证书由现有 Certbot 自动续期，后接 loopback Caddy。标准 Compose 仍支持独立服务器 Caddy 自动 HTTPS；当前共存方式和回退在手册明确。
+2. **用户明确不调整 Cloudflare SSL/TLS 模式**，保留浏览器→边缘 HTTPS、边缘→源站 HTTP。不宣称端到端 TLS。HTTP 回源只信任官方 Cloudflare 来源网段的 HTTPS 转发标记，其他 HTTP 跳转 HTTPS；伪造头的本机请求实测仍 308。公网 origin 及 Secure Cookie 不降级。
+3. 本次提供 SK 与原浏览器备用 SK 相同、不匹配已有 WebService Key；真实请求得到 `111`。服务器改回项目原有 WebService Key / SK 配对后搜索及三方式路线通过。SK 仅在运行配置，不下发前端；镜像产物秘密扫描 30 文件零命中。
+4. localhost HTTP 是 M10 验收所需，只有受信任 `PUBLIC_ORIGIN` 明确设为 loopback HTTP 才允许非 Secure Cookie；公网 HTTP 配置启动拒绝，不依赖请求 Host / Forwarded 降级。
+5. 恢复采用新卷切换而不是直接覆盖数据库，避免活动 WAL 丢失，保留原卷便于回滚。备份为同机独立卷，异机备份未扩展为新服务；运维手册明确整机故障边界。
+
+**仍保留的边界**
+
+- P2 精确夜间样式与 POI 尺寸、P3 控制台实际额度 / QPS 尚未重新人工核实；正式域名 SDK 运行通过不等于代用户审查控制台全部配置。
+- M7–M9 实体 iOS / Android / 微信地图唤起、相机扫码、触摸手感、安全区和读屏仍按原清单待验；本次不以 Chromium 模拟替代。
+- HTTP 回源为用户确认的部署边界；同机备份不防整机丢失；无离线冷启动壳、消息 / 文档大小限制、意外强杀的防抖落盘窗口、个人进度不跨设备同步等产品既有边界不变。
+- 本轮没有执行 M8 Lighthouse / 120 地方性能重新测量，沿用 M10 前验收结果；没有更改前端功能 / 设计令牌。没有推送远端或创建 PR。
