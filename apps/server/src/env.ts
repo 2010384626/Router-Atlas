@@ -4,6 +4,17 @@ import { parseEnv } from "node:util"
 import { z } from "zod"
 import { WORKSPACE_DIRECTORY } from "./paths"
 
+/** Only trusted configuration may opt into HTTP for local production verification. */
+export function isLoopbackHttpOrigin(origin: string): boolean {
+  const url = new URL(origin)
+  return (
+    url.protocol === "http:" &&
+    (url.hostname === "localhost" ||
+      url.hostname === "[::1]" ||
+      /^127(?:\.\d{1,3}){3}$/.test(url.hostname))
+  )
+}
+
 const EnvSchema = z
   .object({
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -39,6 +50,17 @@ const EnvSchema = z
     GEO_ROUTE_CONCURRENCY: z.coerce.number().int().min(1).max(100).default(2),
   })
   .superRefine((value, ctx) => {
+    if (
+      value.NODE_ENV === "production" &&
+      !value.PUBLIC_ORIGIN.startsWith("https://") &&
+      !isLoopbackHttpOrigin(value.PUBLIC_ORIGIN)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["PUBLIC_ORIGIN"],
+        message: "Production requires HTTPS except for explicit loopback HTTP",
+      })
+    }
     if (value.GEO_PROVIDER === "tencent" && !value.TENCENT_WS_KEY) {
       ctx.addIssue({ code: "custom", path: ["TENCENT_WS_KEY"], message: "Required for Tencent" })
     }

@@ -1,0 +1,19 @@
+# Keep certificate, startup and admin diagnostics, but do not emit the HTTP error
+# logger: its structured request object can contain an invite token in /join/{token}.
+# Access logging is intentionally not enabled; errors are not an access log substitute.
+{
+	log default {
+		output stderr
+		format json
+		exclude http.log.error
+		exclude http.log.access
+	}
+}
+
+# The site address is supplied by Compose through RA_CADDY_SITE_ADDRESS.
+# A hostname (for example, trips.example.com) activates automatic HTTPS.
+# The explicit http://localhost default keeps the no-key local smoke test on HTTP.
+{$RA_CADDY_SITE_ADDRESS} {
+	encode zstd gzip
+	reverse_proxy app:8787
+}

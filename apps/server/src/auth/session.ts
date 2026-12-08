@@ -2,7 +2,7 @@ import { type TripRole, TripRoleSchema } from "@route-atlas/core"
 import type { Context } from "hono"
 import { getCookie, setCookie } from "hono/cookie"
 import { jwtVerify, SignJWT } from "jose"
-import type { ServerEnv } from "../env"
+import { isLoopbackHttpOrigin, type ServerEnv } from "../env"
 
 export const SESSION_COOKIE = "ra_session"
 export const SESSION_SECONDS = 400 * 24 * 60 * 60
@@ -51,7 +51,8 @@ export class SessionManager {
       path: "/",
       httpOnly: true,
       sameSite: "Lax",
-      secure: this.env.NODE_ENV === "production",
+      // Never derive this from Host, Forwarded or the internal reverse-proxy HTTP hop.
+      secure: this.env.NODE_ENV === "production" && !isLoopbackHttpOrigin(this.env.PUBLIC_ORIGIN),
       maxAge: SESSION_SECONDS,
     })
   }

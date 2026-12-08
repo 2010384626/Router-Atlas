@@ -41,6 +41,39 @@ describe("server environment", () => {
         "GEO_ROUTE_CONCURRENCY",
       )
   })
+  it.each([
+    "http://localhost",
+    "http://localhost:8787",
+    "http://127.0.0.1:8787",
+    "http://127.7.8.9",
+    "http://[::1]:8787",
+    "https://route-atlas.example",
+    "https://localhost",
+  ])("allows HTTPS or explicitly configured loopback HTTP in production: %s", (origin) => {
+    expect(
+      parseServerEnv({ ...base, NODE_ENV: "production", PUBLIC_ORIGIN: origin }).PUBLIC_ORIGIN,
+    ).toBe(origin)
+  })
+  it.each([
+    "http://route-atlas.example",
+    "http://localhost.example",
+    "http://example.localhost",
+    "http://127.0.0.1.example",
+    "http://192.168.1.1",
+    "http://0.0.0.0",
+    "http://[::]",
+    "http://[2001:db8::1]",
+  ])("rejects non-loopback HTTP origins in production: %s", (origin) => {
+    expect(() =>
+      parseServerEnv({ ...base, NODE_ENV: "production", PUBLIC_ORIGIN: origin }),
+    ).toThrow("PUBLIC_ORIGIN")
+  })
+  it("still permits a LAN HTTP origin for explicit development", () => {
+    expect(
+      parseServerEnv({ ...base, NODE_ENV: "development", PUBLIC_ORIGIN: "http://192.168.1.2" })
+        .PUBLIC_ORIGIN,
+    ).toBe("http://192.168.1.2")
+  })
   it("requires secrets, signed Tencent credentials and an origin-only public URL", () => {
     expect(() => parseServerEnv({ SESSION_SECRET: "do-not-log-me" })).toThrow("SESSION_SECRET")
     expect(() => parseServerEnv({ SESSION_SECRET: "do-not-log-me" })).not.toThrow("do-not-log-me")

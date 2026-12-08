@@ -252,13 +252,13 @@ async function guest() {
   const header = headers.get("set-cookie") ?? ""
   const cookie = header.split(";")[0]
   check(/^ra_session=.+$/.test(cookie), "Missing session cookie")
-  for (const attribute of [
-    /;\s*Secure(?:;|$)/i,
-    /;\s*HttpOnly(?:;|$)/i,
-    /;\s*SameSite=Lax(?:;|$)/i,
-  ]) {
+  for (const attribute of [/;\s*HttpOnly(?:;|$)/i, /;\s*SameSite=Lax(?:;|$)/i]) {
     check(attribute.test(header), "Production session cookie is missing a required attribute")
   }
+  check(
+    !/;\s*Secure(?:;|$)/i.test(header),
+    "Configured loopback HTTP cookie was unexpectedly Secure",
+  )
   check(/;\s*Path=\/(?:;|$)/i.test(header), "Unexpected session cookie path")
   const me = await api("Authenticated identity", "/me", { cookie })
   equal(me.body, body, "Session identity mismatch")
@@ -464,6 +464,22 @@ async function verify() {
   const first = await startServer(env)
   check(statSync(filename).isFile(), "Isolated SQLite file was not created")
   pass("real production bundle starts from a separate cwd; HTTP health and automatic migration")
+  for (const path of ["/", "/trip/verification/go?day=verification", "/join/verification"]) {
+    const response = await fetch(`${origin}${path}`)
+    check(response.status === 200, "Production SPA entry was not hosted")
+    check(response.headers.get("cache-control") === "no-cache", "SPA cache policy mismatch")
+    check((await response.text()).includes('id="root"'), "Production SPA shell is missing")
+  }
+  for (const path of ["/assets/missing.js", "/.env", "/collab"]) {
+    const response = await fetch(`${origin}${path}`)
+    check(response.status === 404, "Reserved or missing static path did not return 404")
+    check(
+      response.headers.get("content-type")?.includes("application/json"),
+      "HTML leaked into missing asset response",
+    )
+    await response.arrayBuffer()
+  }
+  pass("real production static hosting, deep-link SPA fallback and missing-file boundaries")
 
   stage = "sessions and invitations"
   const owner = await guest()
@@ -473,7 +489,7 @@ async function verify() {
   const unauthorized = await api("Missing session", "/me", { status: 401 })
   equal(unauthorized.body.error.code, "UNAUTHORIZED", "Missing session error code mismatch")
   pass(
-    "independent guest identities; Secure, HttpOnly, SameSite=Lax cookies; unauthenticated isolation",
+    "independent guest identities; loopback HTTP, HttpOnly, SameSite=Lax cookies; unauthenticated isolation",
   )
 
   const created = await api("Create trip", "/trips", {
@@ -813,6 +829,6 @@ if (failure) {
     `SUMMARY PASS: ${passed} stages; 2 production starts, 2 graceful stops, 3 mock route modes, 9 persisted paths.`,
   )
   console.log(
-    "NOTE: IPC-to-SIGTERM-handler compatibility only; no TLS/browser-cookie, OS/container-signal, static-hosting or M10 deployment claim.",
+    "NOTE: IPC-to-SIGTERM-handler compatibility only; no TLS/browser-cookie or OS/container-signal claim. Those require verify:deployment against the real container.",
   )
 }

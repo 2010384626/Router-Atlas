@@ -123,8 +123,13 @@ describe("M4 identity and trip HTTP integration with temporary SQLite", () => {
     expect(payload.exp).toBe(Number(payload.iat) + SESSION_SECONDS)
   })
 
-  it("sets Secure in production and expires the session after 400 days", async () => {
-    app = createApp({ env: { ...env, NODE_ENV: "production" }, database, now: () => clock })
+  it("sets Secure for HTTPS production and expires the session after 400 days", async () => {
+    await app.collab.destroy()
+    app = createApp({
+      env: { ...env, NODE_ENV: "production", PUBLIC_ORIGIN: "https://route-atlas.example" },
+      database,
+      now: () => clock,
+    })
     const identity = await guest()
     expect(identity.response.headers.get("set-cookie")).toContain("Secure")
     clock += (SESSION_SECONDS + 1) * 1000

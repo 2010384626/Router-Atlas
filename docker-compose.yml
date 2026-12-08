@@ -1,0 +1,111 @@
+name: route-atlas
+
+services:
+  app:
+    image: ${RA_IMAGE:-route-atlas:local}
+    build:
+      context: .
+      args:
+        VITE_MAP_PROVIDER: ${RA_MAP_PROVIDER:-mock}
+        VITE_TENCENT_MAP_KEY: ${RA_TENCENT_MAP_KEY:-}
+        VITE_TENCENT_STYLE_LIGHT: ${RA_TENCENT_STYLE_LIGHT:-LIGHT}
+        VITE_TENCENT_STYLE_DARK: ${RA_TENCENT_STYLE_DARK:-DARK}
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 90s
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m,mode=1777
+    environment:
+      NODE_ENV: production
+      PORT: "8787"
+      DATABASE_URL: file:/var/lib/route-atlas/route-atlas.db
+      PUBLIC_ORIGIN: ${RA_PUBLIC_ORIGIN:-http://localhost}
+      SESSION_SECRET: ${RA_SESSION_SECRET:?Set a random RA_SESSION_SECRET in .env.compose; see docs/web/DEPLOY.md}
+      GEO_PROVIDER: ${RA_GEO_PROVIDER:-mock}
+      TENCENT_WS_KEY: ${RA_TENCENT_WS_KEY:-}
+      TENCENT_WS_SK: ${RA_TENCENT_WS_SK:-}
+      GEO_DAILY_LIMIT_SUGGEST: ${RA_GEO_DAILY_LIMIT_SUGGEST:-800}
+      GEO_DAILY_LIMIT_REVERSE: ${RA_GEO_DAILY_LIMIT_REVERSE:-800}
+      GEO_DAILY_LIMIT_MATRIX_PAIRS: ${RA_GEO_DAILY_LIMIT_MATRIX_PAIRS:-4000}
+      GEO_DAILY_LIMIT_ROUTE_DRIVING: ${RA_GEO_DAILY_LIMIT_ROUTE_DRIVING:-200}
+      GEO_DAILY_LIMIT_ROUTE_WALKING: ${RA_GEO_DAILY_LIMIT_ROUTE_WALKING:-200}
+      GEO_DAILY_LIMIT_ROUTE_BICYCLING: ${RA_GEO_DAILY_LIMIT_ROUTE_BICYCLING:-200}
+      GEO_ROUTE_QPS: ${RA_GEO_ROUTE_QPS:-1}
+      GEO_ROUTE_CONCURRENCY: ${RA_GEO_ROUTE_CONCURRENCY:-2}
+    volumes:
+      - sqlite:/var/lib/route-atlas
+    # No host port: HTTP, APIs and /collab are accessible only through Caddy.
+    healthcheck:
+      test: [CMD, node, deploy/healthcheck.mjs]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    stop_grace_period: 30s
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      # A hostname (for example, trips.example.com) enables Caddy's automatic HTTPS.
+      # Keep this separate from PUBLIC_ORIGIN so the existing-Nginx override can use :80.
+      RA_CADDY_SITE_ADDRESS: ${RA_CADDY_SITE_ADDRESS:-http://localhost}
+    ports:
+      - "${RA_BIND_ADDRESS:-127.0.0.1}:${RA_HTTP_PORT:-80}:80"
+      - "${RA_BIND_ADDRESS:-127.0.0.1}:${RA_HTTPS_PORT:-443}:443"
+      - "${RA_BIND_ADDRESS:-127.0.0.1}:${RA_HTTPS_PORT:-443}:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    logging: *logging
+
+  backup:
+    image: ${RA_IMAGE:-route-atlas:local}
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 30s
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    network_mode: none
+    depends_on:
+      app:
+        condition: service_healthy
+    entrypoint: [node, deploy/backup.mjs]
+    command: [daemon]
+    environment:
+      DATABASE_URL: file:/var/lib/route-atlas/route-atlas.db
+      BACKUP_DIRECTORY: /var/backups/route-atlas
+      BACKUP_HOUR_UTC: ${RA_BACKUP_HOUR_UTC:-19}
+    volumes:
+      # SQLite readonly connections can need writable shared-memory lock files.
+      # The script opens the source readonly; this service gets no application secrets.
+      - sqlite:/var/lib/route-atlas
+      - backups:/var/backups/route-atlas
+    healthcheck:
+      test: [CMD, node, deploy/backup.mjs, health]
+      interval: 30m
+      timeout: 10s
+      start_period: 10m
+      retries: 1
+    logging: *logging
+
+volumes:
+  sqlite:
+    name: ${RA_DATA_VOLUME:-route-atlas-sqlite}
+  backups:
+    name: ${RA_BACKUP_VOLUME:-route-atlas-backups}
+  caddy-data:
+  caddy-config:

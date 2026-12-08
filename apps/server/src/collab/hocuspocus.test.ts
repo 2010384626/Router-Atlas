@@ -115,7 +115,10 @@ class TestClient {
 
   async authenticate(token: string, sync = true) {
     this.autoSync = sync
-    await once(this.websocket, "open")
+    // connect() can fetch an HTTP ticket after constructing this socket. Under load
+    // the transport may already be open; never wait for an event that already fired.
+    if (this.websocket.readyState === WebSocket.CONNECTING) await once(this.websocket, "open")
+    expect(this.websocket.readyState).toBe(WebSocket.OPEN)
     this.websocket.send(new Uint8Array([...text(this.name), MessageType.Auth, 0, ...text(token)]))
     await vi.waitFor(() => expect(this.auth ?? this.permissionDenied).toBeDefined())
     if (this.auth && sync) {
@@ -243,6 +246,17 @@ describe("M5 authenticated collaboration over real WebSockets", () => {
       }),
     )
     expect(status).toBe(404)
+  })
+
+  it("authenticates when the socket opened while its HTTP ticket was pending", async () => {
+    const owner = await guest()
+    const found = await trip(owner.cookie)
+    const client = new TestClient(`trip:${found.id}`)
+    await once(client.websocket, "open")
+    const token = await ticket(owner.cookie, found.id)
+    await client.authenticate(token)
+    expect(client.auth).toBe("read-write")
+    expect(toSnapshot(client.doc).days).toHaveLength(1)
   })
 
   it("rejects invalid, HTTP-audience, expired, mismatched and nonmember tokens", async () => {

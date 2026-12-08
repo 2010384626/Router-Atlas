@@ -1,12 +1,18 @@
 import { createServer } from "node:http"
+import { resolve } from "node:path"
 import { getRequestListener } from "@hono/node-server"
 import { createApp } from "./app"
 import { createDatabase } from "./db/client"
 import { loadServerEnv } from "./env"
+import { SERVER_DIRECTORY } from "./paths"
 
 const env = loadServerEnv()
 const database = createDatabase(env.DATABASE_URL)
-const app = createApp({ env, database })
+const app = createApp({
+  env,
+  database,
+  webDirectory: resolve(SERVER_DIRECTORY, "../web/dist"),
+})
 const server = createServer(getRequestListener(app.fetch))
 app.collab.attach(server)
 server.listen(env.PORT, () => {

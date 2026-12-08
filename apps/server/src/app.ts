@@ -1,4 +1,4 @@
-import { Hono } from "hono"
+import { type ErrorHandler, Hono } from "hono"
 import { bodyLimit } from "hono/body-limit"
 import { sessionMiddleware } from "./auth/middleware"
 import { SessionManager } from "./auth/session"
@@ -15,6 +15,7 @@ import { healthRoutes } from "./routes/health"
 import { createMeRoutes } from "./routes/me"
 import { createRouteRoutes } from "./routes/route"
 import { createTripRoutes } from "./routes/trips"
+import { createWebStatic } from "./webStatic"
 
 export interface AppOptions {
   env: ServerEnv
@@ -22,6 +23,8 @@ export interface AppOptions {
   geo?: GeoService
   now?: () => number
   collab?: CollaborationServer
+  /** Absolute path to the built web app. It is only used for NODE_ENV=production. */
+  webDirectory?: string
 }
 
 /** 组装 HTTP 应用。单独导出，便于集成测试直接调用 app.request()。 */
@@ -31,28 +34,30 @@ export function createApp({
   geo: providedGeo,
   now = Date.now,
   collab: providedCollab,
+  webDirectory,
 }: AppOptions) {
-  const app = new Hono<AppEnv>().basePath("/api")
+  const app = new Hono<AppEnv>()
+  const api = new Hono<AppEnv>().basePath("/api")
   const sessions = new SessionManager(env, now)
   const limiter = new SlidingWindowRateLimiter(now)
   const geo = providedGeo ?? createGeoService(database, env, { now })
   const identity = { env, database, sessions, now }
   const collab = providedCollab ?? new CollaborationServer({ env, database, now })
-
-  app.onError((error, c) => {
+  const onError: ErrorHandler<AppEnv> = (error, c) => {
     if (error instanceof ApiError) {
       return c.json({ error: { code: error.code, message: error.message } }, error.status)
     }
     // Do not log thrown URLs, query values, cookies, tokens, or arbitrary upstream payloads.
     console.error("[server] unhandled request failure")
     return c.json({ error: { code: "INTERNAL", message: "Internal server error" } }, 500)
-  })
-  app.notFound((c) => c.json({ error: { code: "NOT_FOUND", message: "Resource not found" } }, 404))
-  app.use("*", async (c, next) => {
+  }
+
+  api.onError(onError)
+  api.use("*", async (c, next) => {
     c.header("Cache-Control", "no-store")
     await next()
   })
-  app.use(
+  api.use(
     "*",
     bodyLimit({
       maxSize: 64 * 1024,
@@ -61,12 +66,23 @@ export function createApp({
       },
     }),
   )
-  app.route("/", healthRoutes)
-  app.route("/", createAuthRoutes(identity))
-  app.use("*", sessionMiddleware(database, sessions, now))
-  app.route("/", createMeRoutes(identity))
-  app.route("/", createTripRoutes({ ...identity, collab }))
-  app.route("/", createGeoRoutes({ geo, limiter }))
-  app.route("/", createRouteRoutes({ geo, limiter }))
+  api.route("/", healthRoutes)
+  api.route("/", createAuthRoutes(identity))
+  api.use("*", sessionMiddleware(database, sessions, now))
+  api.route("/", createMeRoutes(identity))
+  api.route("/", createTripRoutes({ ...identity, collab }))
+  api.route("/", createGeoRoutes({ geo, limiter }))
+  api.route("/", createRouteRoutes({ geo, limiter }))
+
+  app.use("*", async (c, next) => {
+    c.header("Cache-Control", "no-store")
+    await next()
+  })
+  app.route("/", api)
+  if (env.NODE_ENV === "production" && webDirectory) {
+    app.use("*", createWebStatic(webDirectory))
+  }
+  app.onError(onError)
+  app.notFound((c) => c.json({ error: { code: "NOT_FOUND", message: "Resource not found" } }, 404))
   return Object.assign(app, { collab })
 }
