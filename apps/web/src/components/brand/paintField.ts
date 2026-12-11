@@ -17,7 +17,9 @@ export function createFieldPainter(ctx: CanvasRenderingContext2D, preset: Preset
   const barH = h * BAR_HEIGHT
   const widths = PWM.map((p) => p.width * w)
   const sky = cells.filter((cell) => cell.orbit < 1).map((cell) => ({ ...cell, light: 0, star: 0 }))
-  const surface = cells.filter((cell) => cell.orbit > 0)
+  // The exact STAR_PATH cutout is punched out with destination-out below; keep surface bars
+  // at full luminance right up to the vector edge so the four needle tips never turn boxy.
+  const surface = cells.filter((cell) => cell.orbit > 0).map((cell) => ({ ...cell, star: 0 }))
   const orbit = new Path2D()
   orbit.ellipse(
     MARK.center,
