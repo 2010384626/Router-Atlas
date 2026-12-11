@@ -5,11 +5,13 @@ import { dur, ease } from "@/lib/motion"
 import { createMarkerEl, prefersReducedMotion, updateMarkerEl } from "../markerDom"
 import { samePaths, sameRoutes } from "../routeEquality"
 import { routeStroke } from "../routeStroke"
+import { MockOverlayLayer, NO_OVERLAYS } from "./mockOverlays"
 import { screenPath } from "./screenPath"
 import type {
   MapAdapter,
   MapDebugState,
   MapEvents,
+  MapOverlays,
   MapPadding,
   MapTarget,
   MarkerSpec,
@@ -48,6 +50,8 @@ function freezeCopy<T>(value: T): T {
 export class MockMapAdapter implements MapAdapter {
   private root: HTMLDivElement | null = null
   private svg: SVGSVGElement | null = null
+  private overlayLayer: MockOverlayLayer | null = null
+  private overlays: MapOverlays = NO_OVERLAYS
   private markerLayer: HTMLDivElement | null = null
   private markerElements = new Map<string, HTMLElement>()
   private routeElements = new Map<string, SVGGElement>()
@@ -85,7 +89,8 @@ export class MockMapAdapter implements MapAdapter {
     svg.setAttribute("aria-hidden", "true")
     const markers = document.createElement("div")
     markers.className = "ra-map-markers"
-    root.append(svg, markers)
+    this.overlayLayer = new MockOverlayLayer()
+    root.append(this.overlayLayer.element, svg, markers)
     el.append(root)
     this.root = root
     this.svg = svg
@@ -119,6 +124,9 @@ export class MockMapAdapter implements MapAdapter {
         get routes() {
           return freezeCopy(adapter.routes)
         },
+        get overlays() {
+          return freezeCopy(adapter.overlays)
+        },
         get padding() {
           return freezeCopy(adapter.viewport.padding)
         },
@@ -141,6 +149,8 @@ export class MockMapAdapter implements MapAdapter {
     this.root?.remove()
     this.root = null
     this.svg = null
+    this.overlayLayer = null
+    this.overlays = NO_OVERLAYS
     this.markerLayer = null
     this.markerElements.clear()
     this.routeElements.clear()
@@ -245,6 +255,12 @@ export class MockMapAdapter implements MapAdapter {
       )
     })
     this.renderMarkers()
+  }
+
+  setOverlays(spec: MapOverlays) {
+    this.overlays = spec
+    this.overlayLayer?.update(spec)
+    this.renderOverlays()
   }
 
   setRoutes(routes: RouteSpec[], options: RouteUpdateOptions = {}) {
@@ -361,8 +377,13 @@ export class MockMapAdapter implements MapAdapter {
     const grid = 64 * 2 ** (this.zoom - Math.floor(this.zoom))
     this.root.style.backgroundSize = `${grid}px ${grid}px`
     this.root.style.backgroundPosition = `${area.x - ((origin.x * scale) % grid)}px ${area.y - ((origin.y * scale) % grid)}px`
+    this.renderOverlays()
     this.renderMarkers()
     this.renderRoutes()
+  }
+
+  private renderOverlays() {
+    this.overlayLayer?.draw(this.overlays, this.zoom, (p) => this.project(p))
   }
 
   private renderMarkers() {

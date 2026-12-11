@@ -1,7 +1,11 @@
+import { haversine } from "@route-atlas/core/geo"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { MockMapAdapter } from "./mock"
 import { TencentMapAdapter, tencentClick, tencentLineColor } from "./tencent"
 import type {
+  TencentCircleGeometry,
+  TencentCircleOptions,
+  TencentCircleStyleOptions,
   TencentLatLng,
   TencentLineGeometry,
   TencentLineStyleOptions,
@@ -11,7 +15,7 @@ import type {
   TencentPolylineOptions,
   TencentSdk,
 } from "./tencentSdk"
-import type { MarkerSpec, RouteSpec } from "./types"
+import type { MapOverlays, MarkerSpec, RouteSpec } from "./types"
 import { EMPTY_PADDING, projectPoint } from "./view"
 
 const motion = vi.hoisted(() => ({ reduced: false }))
@@ -100,6 +104,7 @@ class FakeMap {
   zoom: number
   offset = { x: 0, y: 0 }
   styleId: string
+  setBaseMap = vi.fn<(baseMap: TencentMapOptions["baseMap"]) => void>()
   destroyed = false
   listeners = new Map<string, Set<TencentListener>>()
   overlays = new Set<FakeOverlay>()
@@ -186,22 +191,38 @@ class FakeOverlay {
   }
 }
 
-class FakePolyline {
-  static instances: FakePolyline[] = []
-  styles: Record<string, object> = {}
-  geometries: TencentLineGeometry[] = []
+class FakeGeometryLayer<G> {
+  styles: Record<string, object>
+  geometries: G[]
   destroyed = false
-  constructor(public options: TencentPolylineOptions) {
-    FakePolyline.instances.push(this)
+  constructor(options: { styles: Record<string, object>; geometries: G[] }) {
+    this.styles = options.styles
+    this.geometries = options.geometries
   }
   setStyles(styles: Record<string, object>) {
     this.styles = styles
   }
-  setGeometries(geometries: TencentLineGeometry[]) {
+  setGeometries(geometries: G[]) {
     this.geometries = geometries
   }
   destroy() {
     this.destroyed = true
+  }
+}
+
+class FakePolyline extends FakeGeometryLayer<TencentLineGeometry> {
+  static instances: FakePolyline[] = []
+  constructor(public options: TencentPolylineOptions) {
+    super(options)
+    FakePolyline.instances.push(this)
+  }
+}
+
+class FakeCircle extends FakeGeometryLayer<TencentCircleGeometry> {
+  static instances: FakeCircle[] = []
+  constructor(public options: TencentCircleOptions) {
+    super(options)
+    FakeCircle.instances.push(this)
   }
 }
 
@@ -212,6 +233,10 @@ const sdk: TencentSdk = {
   MultiPolyline: FakePolyline,
   PolylineStyle: class {
     constructor(public options: TencentLineStyleOptions) {}
+  },
+  MultiCircle: FakeCircle,
+  CircleStyle: class {
+    constructor(public options: TencentCircleStyleOptions) {}
   },
 }
 
@@ -267,6 +292,7 @@ beforeEach(() => {
   host = new FakeElement()
   FakeMap.instances = []
   FakePolyline.instances = []
+  FakeCircle.instances = []
   motion.reduced = false
   const fakeWindow = Object.assign(new EventTarget(), {
     setTimeout: globalThis.setTimeout,
@@ -620,6 +646,268 @@ describe("Tencent API boundary", () => {
   })
 })
 
+describe("optional Tencent workbench layers", () => {
+  const off: MapOverlays = {
+    walkRingCenter: null,
+    showTraffic: false,
+    crossDayArcs: [],
+    arcColor: "#666C86",
+  }
+  const ring = { position: init.center, color: tone.fill, radiusM: 500 }
+  const paths = [
+    [init.center, { lat: 30.665, lng: 104.066 }, { lat: 30.67, lng: 104.06 }],
+    [
+      { lat: 30.7, lng: 104.02 },
+      { lat: 30.72, lng: 104.03 },
+    ],
+  ]
+  const on = { ...off, showTraffic: true, walkRingCenter: ring, crossDayArcs: paths }
+
+  function polyline(id: string) {
+    const layer = FakePolyline.instances.findLast((l) => l.geometries.some((g) => g.id === id))
+    if (!layer) throw new Error(`Missing line: ${id}`)
+    return layer
+  }
+
+  it("starts with only the vector map and toggles native traffic without changing its features or theme", async () => {
+    const { adapter, map } = await mount()
+    const vector = { type: "vector", features: ["base", "building2d", "point", "label", "arrow"] }
+    expect(map.options.baseMap).toEqual(vector)
+    adapter.setOverlays(off)
+    expect(map.setBaseMap).not.toHaveBeenCalled()
+    expect(FakeCircle.instances).toHaveLength(0)
+    expect(FakePolyline.instances).toHaveLength(1) // only itinerary routes
+    adapter.setTheme("dark")
+    adapter.setOverlays({ ...off, showTraffic: true })
+    adapter.setOverlays({ ...on })
+    expect(map.setBaseMap.mock.calls).toEqual([[[vector, { type: "traffic", features: ["base"] }]]])
+    expect(map.styleId).toBe("style2")
+    adapter.setOverlays(off)
+    adapter.setOverlays(off)
+    expect(map.setBaseMap).toHaveBeenCalledTimes(2)
+    expect(map.setBaseMap).toHaveBeenLastCalledWith(vector)
+    expect(adapter.getCenter()).toEqual(init.center)
+    expect(adapter.getZoom()).toBe(init.zoom)
+    expect(FakeMap.instances).toHaveLength(1)
+  })
+
+  it("moves and recolors a single metre-based passive walk ring; clears and recreates it on selection changes", async () => {
+    const { adapter, line } = await mount()
+    adapter.setOverlays({ ...off, walkRingCenter: ring })
+    const [circle] = FakeCircle.instances
+    if (!circle) throw new Error("Expected a circle")
+    expect(circle.options.disableInteractive).toBe(true)
+    expect(circle.options.zIndex).toBeLessThan(line.options.zIndex)
+    expect(circle.geometries).toEqual([
+      { id: "walk-ring", styleId: "ring", center: new FakeLatLng(30.66, 104.06), radius: 500 },
+    ])
+    expect(circle.styles.ring).toEqual({
+      options: { color: "rgba(29,155,240,0.1)", showBorder: false },
+    })
+    const paint = circle.styles
+    const moved = { ...ring, position: { lat: 30.7, lng: 104.09 } }
+    adapter.setOverlays({ ...off, walkRingCenter: moved })
+    expect(circle.geometries[0]?.center).toEqual(new FakeLatLng(30.7, 104.09))
+    expect(circle.styles).toBe(paint)
+    const geometry = circle.geometries
+    adapter.setOverlays({ ...off, walkRingCenter: { ...moved, color: "#FF6A3D" } })
+    expect(circle.geometries).toBe(geometry)
+    expect(circle.styles.ring).toMatchObject({
+      options: { color: "rgba(255,106,61,0.1)", showBorder: false },
+    })
+    expect(FakeCircle.instances).toHaveLength(1)
+    adapter.setOverlays(off)
+    expect(circle.destroyed).toBe(true)
+    adapter.setOverlays({ ...off, walkRingCenter: ring })
+    expect(FakeCircle.instances).toHaveLength(2)
+    expect(FakeCircle.instances[1]?.destroyed).toBe(false)
+    adapter.destroy()
+    expect(FakeCircle.instances[1]?.destroyed).toBe(true)
+    adapter.setOverlays(on)
+    expect(FakeCircle.instances).toHaveLength(2)
+  })
+
+  it("closes the dashed outline at the requested ground radius without joining or regenerating the cross-day arcs", async () => {
+    const { adapter, map, line } = await mount()
+    adapter.setOverlays(on)
+    const outline = polyline("walk-ring-outline")
+    const arcs = polyline("cross-day-arcs")
+    const [circle] = FakeCircle.instances
+    if (!circle) throw new Error("Missing circle")
+    expect(outline).not.toBe(arcs)
+    expect(outline.options).toMatchObject({ disableInteractive: true, enableSimplify: false })
+    expect(outline.options.zIndex).toBeGreaterThan(circle.options.zIndex)
+    expect(arcs.options.zIndex).toBeGreaterThan(outline.options.zIndex)
+    expect(line.options.zIndex).toBeGreaterThan(arcs.options.zIndex)
+    expect(outline.styles.outline).toMatchObject({
+      options: {
+        color: "rgba(29,155,240,0.45)",
+        width: 2,
+        dashArray: [4, 4],
+        borderWidth: 0,
+        showArrow: false,
+      },
+    })
+    const perimeter = (centre: typeof init.center, radiusM: number) => {
+      expect(outline.geometries).toHaveLength(1)
+      expect(outline.geometries[0]?.paths).toHaveLength(1)
+      const path = outline.geometries[0]?.paths[0] ?? []
+      expect(path.length).toBeGreaterThan(4)
+      expect(path[0]).toEqual(path.at(-1))
+      const points = path.map((p) => ({ lat: p.getLat(), lng: p.getLng() }))
+      expect(Math.max(...points.map((p) => Math.abs(haversine(centre, p) - radiusM)))).toBeLessThan(
+        0.1,
+      )
+      // All four quadrants must actually be outlined, not one repeated point on the rim.
+      for (const north of [-1, 1])
+        for (const east of [-1, 1])
+          expect(
+            points.some((p) => north * (p.lat - centre.lat) > 0 && east * (p.lng - centre.lng) > 0),
+          ).toBe(true)
+      return outline.geometries
+    }
+    const original = perimeter(ring.position, 500)
+    const originalArcs = arcs.geometries
+    const setGeometry = vi.spyOn(outline, "setGeometries")
+    map.emit("bounds_changed")
+    map.emit("zoom")
+    adapter.setTheme("dark")
+    adapter.setOverlays({
+      ...on,
+      showTraffic: false,
+      walkRingCenter: { ...ring, color: "#FF6A3D" },
+    })
+    expect(outline.styles.outline).toMatchObject({ options: { color: "rgba(255,106,61,0.45)" } })
+    expect(outline.geometries).toBe(original)
+    expect(setGeometry).not.toHaveBeenCalled()
+    const moved = { ...ring, position: { lat: 46, lng: 126 }, radiusM: 500 }
+    adapter.setOverlays({ ...on, walkRingCenter: moved })
+    expect(perimeter(moved.position, 500)).not.toBe(original)
+    adapter.setOverlays({ ...on, walkRingCenter: { ...moved, radiusM: 450 } })
+    perimeter(moved.position, 450)
+    expect(setGeometry).toHaveBeenCalledTimes(2)
+    expect(arcs.geometries).toBe(originalArcs)
+    expect(arcs.geometries[0]?.paths).toHaveLength(paths.length)
+    adapter.setOverlays({ ...on, walkRingCenter: null })
+    expect(circle.destroyed).toBe(true)
+    expect(outline.destroyed).toBe(true)
+    expect(arcs.destroyed).toBe(false)
+    adapter.setOverlays(on)
+    const restored = polyline("walk-ring-outline")
+    expect(restored).not.toBe(outline)
+    adapter.destroy()
+    expect(restored.destroyed).toBe(true)
+    expect(arcs.destroyed).toBe(true)
+  })
+
+  it("draws disjoint neutral 6/6 dashes between the ring and routes, independently updating paint and geometry", async () => {
+    const { adapter, line } = await mount()
+    adapter.setOverlays({ ...on, crossDayArcs: [[], ...paths, [init.center]] })
+    const arcs = polyline("cross-day-arcs")
+    const circle = FakeCircle.instances[0]
+    if (!arcs || !circle) throw new Error("Expected both passive layers")
+    expect(arcs.options).toMatchObject({ disableInteractive: true, enableSimplify: false })
+    expect(arcs.options.zIndex).toBeGreaterThan(circle.options.zIndex)
+    expect(arcs.options.zIndex).toBeLessThan(line.options.zIndex)
+    expect(arcs.styles.arc).toMatchObject({
+      options: {
+        color: "rgba(102,108,134,0.35)",
+        width: 2,
+        borderWidth: 0,
+        lineCap: "butt",
+        dashArray: [6, 6],
+        showArrow: false,
+      },
+    })
+    expect(arcs.geometries[0]?.paths).toEqual(
+      paths.map((path) => path.map((p) => new FakeLatLng(p.lat, p.lng))),
+    )
+    const geometry = arcs.geometries
+    adapter.setTheme("dark")
+    const dark = {
+      ...on,
+      arcColor: "#8A91AB",
+      crossDayArcs: [[], ...structuredClone(paths), [init.center]],
+    }
+    adapter.setOverlays(dark)
+    expect(arcs.styles.arc).toMatchObject({ options: { color: "rgba(138,145,171,0.35)" } })
+    expect(arcs.geometries).toBe(geometry)
+    const paint = arcs.styles
+    adapter.setOverlays({ ...dark, crossDayArcs: paths.slice(1) })
+    expect(arcs.styles).toBe(paint)
+    expect(arcs.geometries[0]?.paths).toEqual(geometry[0]?.paths.slice(1))
+    adapter.setOverlays({ ...dark, crossDayArcs: [[]] })
+    expect(arcs.destroyed).toBe(true)
+    expect(line.destroyed).toBe(false)
+    expect(circle.destroyed).toBe(false)
+    expect(FakePolyline.instances).toHaveLength(3)
+  })
+
+  it("keeps editing and sorting animation independent in both directions, and releases layers on unmount", async () => {
+    const { adapter, line, map } = await mount()
+    adapter.setMarkers([{ id: "a", kind: "stop", position: init.center, label: "1", tone }])
+    adapter.setRoutes([route])
+    const next = { ...route, paths: [[init.center, { lat: 31, lng: 105 }]] }
+    const animation = adapter.animateRoutesTo([next], { duration: 700 })
+    frameAt(150)
+    const mid = line.geometries
+    adapter.setOverlays(on)
+    expect(line.geometries).toBe(mid)
+    const [marker] = map.overlays
+    const click = vi.fn()
+    adapter.on("markerClick", click)
+    marker?.dom.dispatchEvent(new Event("click"))
+    expect(click).toHaveBeenCalledWith({ id: "a" })
+    const arcs = polyline("cross-day-arcs")
+    const geometry = arcs?.geometries
+    frameAt(350)
+    expect(line.geometries).not.toBe(mid)
+    frameAt(700)
+    await animation
+    expect(line.geometries[0]?.paths[0]?.at(-1)).toEqual(new FakeLatLng(31, 105))
+    expect(arcs?.geometries).toBe(geometry)
+    expect(frames.size).toBe(0)
+    adapter.destroy()
+    expect(arcs?.destroyed).toBe(true)
+    expect(FakeCircle.instances[0]?.destroyed).toBe(true)
+    expect(line.destroyed).toBe(true)
+    expect(map.destroyed).toBe(true)
+    expect(map.setBaseMap).toHaveBeenCalledTimes(1) // no teardown tile request
+  })
+
+  it("isolates optional SDK failures without dropping routes or exposing SDK error details", async () => {
+    const { adapter, map, line } = await mount()
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+    try {
+      map.setBaseMap.mockImplementationOnce(() => {
+        throw new Error("SDK error details")
+      })
+      adapter.setOverlays(on)
+      expect(FakeCircle.instances).toHaveLength(1)
+      expect(FakePolyline.instances).toHaveLength(3)
+      const circle = FakeCircle.instances[0]
+      if (!circle) throw new Error("Expected a circle")
+      vi.spyOn(circle, "setGeometries").mockImplementationOnce(() => {
+        throw new Error("SDK error details")
+      })
+      const updated = { ...on, walkRingCenter: { ...ring, position: { lat: 31, lng: 105 } } }
+      adapter.setOverlays(updated)
+      expect(circle.destroyed).toBe(true) // do not leave a ring at the previous selection
+      expect(polyline("walk-ring-outline").destroyed).toBe(true)
+      expect(polyline("cross-day-arcs").destroyed).toBe(false)
+      adapter.setOverlays(updated)
+      expect(map.setBaseMap).toHaveBeenCalledTimes(1)
+      expect(warn).toHaveBeenCalledTimes(2)
+      expect(warn.mock.calls.flat().join(" ")).not.toContain("SDK error details")
+      adapter.setRoutes([route])
+      expect(line.geometries[0]?.id).toBe(route.id)
+      expect(map.destroyed).toBe(false)
+    } finally {
+      warn.mockRestore()
+    }
+  })
+})
+
 describe("transit in Tencent GL and mock SVG", () => {
   async function both() {
     const gl = await mount()
@@ -627,7 +915,9 @@ describe("transit in Tencent GL and mock SVG", () => {
     adapters.push(mock)
     const mockHost = new FakeElement()
     await mock.mount(mockHost as unknown as HTMLElement, init)
-    const [svg, markers] = mockHost.children[0]?.children ?? []
+    const layers = mockHost.children[0]?.children ?? []
+    const svg = layers.find((layer) => layer.className === "ra-map-routes")
+    const markers = layers.find((layer) => layer.className === "ra-map-markers")
     if (!svg || !markers) throw new Error("Missing mock layers")
     return { ...gl, mock, svg, markers }
   }

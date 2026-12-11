@@ -26,6 +26,7 @@ function fakeMap(): MapAdapter {
     isInteracting: vi.fn(() => false),
     setMarkers: vi.fn(),
     setRoutes: vi.fn(),
+    setOverlays: vi.fn(),
     animateRoutesTo: vi.fn(async () => {}),
     project: vi.fn(() => ({ x: 10, y: 20 })),
   }
@@ -74,6 +75,15 @@ describe("lazy map provider selection", () => {
     expect(map.getZoom()).toBe(14)
     map.setTheme("dark")
     expect(actual.setTheme).toHaveBeenCalledWith("dark")
+    const layers = {
+      walkRingCenter: null,
+      showTraffic: true,
+      crossDayArcs: [],
+      arcColor: "#8a91ab",
+    }
+    map.setOverlays(layers)
+    expect(actual.setOverlays).toHaveBeenCalledWith(layers)
+    expect(actual.setRoutes).not.toHaveBeenCalled()
     unsubscribe()
     expect(vi.mocked(actual.on).mock.results[0].value).toHaveBeenCalledOnce()
   })

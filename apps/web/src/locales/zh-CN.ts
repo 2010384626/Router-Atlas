@@ -279,6 +279,13 @@ export const zhCN = {
     locateFailed: "没拿到你的位置，请检查浏览器的定位权限",
     /** 手机"更多"菜单里的主题一行 */
     theme: "主题",
+    layers: {
+      title: "地图图层",
+      walkRing: "500m 步行圈",
+      traffic: "实时路况",
+      crossDayArcs: "跨天弧线",
+      trafficHint: "仅真实地图可用",
+    },
   },
 
   nav: {

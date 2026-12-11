@@ -4,6 +4,10 @@ export interface TencentLatLng {
   getLng(): number
 }
 
+export type TencentBaseMap =
+  | { type: "vector"; features: string[] }
+  | { type: "traffic"; features: ["base"] }
+
 export interface TencentMapOptions {
   center: TencentLatLng
   zoom: number
@@ -12,7 +16,7 @@ export interface TencentMapOptions {
   viewMode: "2D"
   showControl: false
   mapStyleId: string
-  baseMap: { type: "vector"; features: string[] }
+  baseMap: TencentBaseMap | TencentBaseMap[]
 }
 
 export type TencentListener = (event?: unknown) => void
@@ -22,6 +26,7 @@ export interface TencentMap {
   setZoom(zoom: number): unknown
   setOffset(offset: { x: number; y: number }): unknown
   setMapStyleId(id: string): unknown
+  setBaseMap(baseMap: TencentBaseMap | TencentBaseMap[]): unknown
   getCenter(): TencentLatLng
   getZoom(): number
   projectToContainer(point: TencentLatLng): { x: number; y: number }
@@ -54,7 +59,7 @@ export interface TencentLineGeometry {
 export interface TencentLineStyleOptions {
   color: string
   width: number
-  borderColor: string
+  borderColor?: string
   borderWidth: number
   lineCap: "round" | "butt"
   showArrow: boolean
@@ -62,19 +67,41 @@ export interface TencentLineStyleOptions {
   arrowOptions?: { width: number; height: number; space: number; animSpeed: number }
 }
 
-export interface TencentPolylineOptions {
+export interface TencentCircleGeometry {
+  id: string
+  styleId: string
+  center: TencentLatLng
+  /** Tencent takes metres, not pixels or degrees. */
+  radius: number
+}
+
+export interface TencentCircleStyleOptions {
+  color: string
+  showBorder: boolean
+}
+
+interface TencentGeometryOptions<G> {
   map: TencentMap
   styles: Record<string, object>
-  geometries: TencentLineGeometry[]
+  geometries: G[]
   disableInteractive: true
+  zIndex: number
+}
+
+export interface TencentPolylineOptions extends TencentGeometryOptions<TencentLineGeometry> {
   enableSimplify: false
 }
 
-export interface TencentPolyline {
+export type TencentCircleOptions = TencentGeometryOptions<TencentCircleGeometry>
+
+export interface TencentGeometryLayer<G> {
   setStyles(styles: Record<string, object>): unknown
-  setGeometries(geometries: TencentLineGeometry[]): unknown
+  setGeometries(geometries: G[]): unknown
   destroy(): void
 }
+
+export type TencentPolyline = TencentGeometryLayer<TencentLineGeometry>
+export type TencentCircle = TencentGeometryLayer<TencentCircleGeometry>
 
 export interface TencentSdk {
   Map: new (el: HTMLElement, options: TencentMapOptions) => TencentMap
@@ -82,6 +109,20 @@ export interface TencentSdk {
   DOMOverlay: new (options: TencentOverlayOptions) => TencentOverlay
   MultiPolyline: new (options: TencentPolylineOptions) => TencentPolyline
   PolylineStyle: new (options: TencentLineStyleOptions) => object
+  MultiCircle: new (options: TencentCircleOptions) => TencentCircle
+  CircleStyle: new (options: TencentCircleStyleOptions) => object
+}
+
+/** Resolved theme tokens, with decimal alpha (GL rejects exponent notation during a fade). */
+export function tencentColor(color: string, opacity: number): string {
+  const alpha = Math.max(0, Math.min(1, opacity))
+  if (alpha >= 1) return color
+  const alphaText = alpha.toFixed(6).replace(/\.?0+$/, "")
+  const hex = /^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i.exec(color)
+  if (hex)
+    return `rgba(${Number.parseInt(hex[1] ?? "0", 16)},${Number.parseInt(hex[2] ?? "0", 16)},${Number.parseInt(hex[3] ?? "0", 16)},${alphaText})`
+  const rgb = /^rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/.exec(color)
+  return rgb ? `rgba(${rgb[1]},${rgb[2]},${rgb[3]},${alphaText})` : color
 }
 
 declare global {

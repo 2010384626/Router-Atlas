@@ -21,6 +21,7 @@ import { DayBadge, ItineraryList, MIN_STOPS_TO_OPTIMIZE } from "@/features/itine
 import type { MapAdapter, MapEvents, MapPadding } from "@/features/map/adapters/types"
 import { MapCanvas } from "@/features/map/MapCanvas"
 import { MapControls } from "@/features/map/MapControls"
+import { WorkspaceMapLayerMenu } from "@/features/map/MapLayerMenu"
 import { prefersReducedMotion } from "@/features/map/markerDom"
 import { useMapControls } from "@/features/map/useMapControls"
 import { OptimizeButton } from "@/features/optimize/OptimizeButton"
@@ -337,7 +338,9 @@ function TripEditor({ doc, detail, me }: { doc: Y.Doc; detail: TripDetail; me: M
             variant="desktop"
           />
         }
-        mapControls={<MapControls variant="desktop" {...controls} />}
+        mapControls={
+          <MapControls variant="desktop" layers={<WorkspaceMapLayerMenu />} {...controls} />
+        }
         mobileTopBar={
           <MobileTopBar
             search={
@@ -355,7 +358,9 @@ function TripEditor({ doc, detail, me }: { doc: Y.Doc; detail: TripDetail; me: M
             }
           />
         }
-        mobileControls={<MapControls variant="mobile" {...controls} />}
+        mobileControls={
+          <MapControls variant="mobile" layers={<WorkspaceMapLayerMenu />} {...controls} />
+        }
         drawerSummary={
           <DrawerSummary
             snapshot={snapshot}

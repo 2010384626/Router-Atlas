@@ -1,4 +1,5 @@
 import { LocateFixed, Maximize, Minus, Plus } from "lucide-react"
+import type { ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { IconButton } from "@/components/ui/icon-button"
 import { ThemeToggle } from "@/components/ui/theme-toggle"
@@ -10,6 +11,7 @@ export interface MapControlsProps {
    * mobile：定位、看全部两个 44×44 毛玻璃圆形按钮，间距 8px（主题在顶部"更多"菜单里）。
    */
   variant: "desktop" | "mobile"
+  layers?: ReactNode
   onZoomIn?: () => void
   onZoomOut?: () => void
   onLocate?: () => void
@@ -23,6 +25,7 @@ export interface MapControlsProps {
  */
 export function MapControls({
   variant,
+  layers,
   className,
   onZoomIn,
   onZoomOut,
@@ -30,6 +33,19 @@ export function MapControls({
   onFitAll,
 }: MapControlsProps) {
   const { t } = useTranslation()
+  // Leave the camera buttons and the drawer's touch targets exactly where they are.
+  // On a short landscape phone use the space beside, not above, the camera buttons.
+  const layerControl = layers && (
+    <div
+      className={cn(
+        "absolute right-0 bottom-full mb-2",
+        variant === "mobile" &&
+          "max-md:landscape:right-full max-md:landscape:bottom-0 max-md:landscape:mr-2 max-md:landscape:mb-0",
+      )}
+    >
+      {layers}
+    </div>
+  )
 
   if (variant === "mobile") {
     return (
@@ -37,8 +53,9 @@ export function MapControls({
         aria-label={t("a11y.mapControls")}
         data-testid="map-controls"
         data-variant="mobile"
-        className={cn("flex flex-col gap-2", className)}
+        className={cn("relative flex flex-col gap-2", className)}
       >
+        {layerControl}
         <IconButton
           variant="glass"
           size="float"
@@ -68,10 +85,11 @@ export function MapControls({
       data-variant="desktop"
       // 44 宽 = 1px 描边 + 3px 内边距 + 36px 按钮
       className={cn(
-        "glass flex w-11 flex-col items-center rounded-full p-[3px] shadow-(--shadow-panel)",
+        "glass relative flex w-11 flex-col items-center rounded-full p-[3px] shadow-(--shadow-panel)",
         className,
       )}
     >
+      {layerControl}
       <IconButton
         size="control"
         label={t("a11y.zoomIn")}

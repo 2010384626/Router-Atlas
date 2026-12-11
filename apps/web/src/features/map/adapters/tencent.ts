@@ -4,6 +4,7 @@ import { dur, ease } from "@/lib/motion"
 import { createMarkerEl, prefersReducedMotion, updateMarkerEl } from "../markerDom"
 import { samePaths } from "../routeEquality"
 import { routeStroke } from "../routeStroke"
+import { TencentWorkbenchLayers, tencentBaseMap, tencentLayerOrder } from "./tencentLayers"
 import {
   loadTencentSdk,
   type TencentLatLng,
@@ -14,10 +15,12 @@ import {
   type TencentOverlayOptions,
   type TencentPolyline,
   type TencentSdk,
+  tencentColor,
 } from "./tencentSdk"
 import type {
   MapAdapter,
   MapEvents,
+  MapOverlays,
   MapPadding,
   MapTarget,
   MarkerSpec,
@@ -73,14 +76,7 @@ export function tencentClick(event: unknown): MapEvents["click"] | null {
 
 /** Day tones resolve to hex CSS tokens; GL accepts rgba but rejects exponent notation (e.g. 1e-7). */
 export function tencentLineColor(color: string, dimmed?: boolean, fade = 1): string {
-  const alpha = Math.max(0, Math.min(1, (dimmed ? 0.3 : 1) * fade))
-  if (alpha >= 1) return color
-  const alphaText = alpha.toFixed(6).replace(/\.?0+$/, "")
-  const hex = /^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i.exec(color)
-  if (hex)
-    return `rgba(${Number.parseInt(hex[1] ?? "0", 16)},${Number.parseInt(hex[2] ?? "0", 16)},${Number.parseInt(hex[3] ?? "0", 16)},${alphaText})`
-  const rgb = /^rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/.exec(color)
-  return rgb ? `rgba(${rgb[1]},${rgb[2]},${rgb[3]},${alphaText})` : color
+  return tencentColor(color, (dimmed ? 0.3 : 1) * fade)
 }
 
 /** Tencent GL reference: docIndexMap, glDocDomOverlay, glDocVector and glMapEvent. */
@@ -89,6 +85,7 @@ export class TencentMapAdapter implements MapAdapter {
   private map: TencentMap | null = null
   private root: HTMLElement | null = null
   private polyline: TencentPolyline | null = null
+  private workbenchLayers: TencentWorkbenchLayers | null = null
   private overlays = new Map<string, MarkerOverlay>()
   private markers: MarkerSpec[] = []
   private routes: RouteSpec[] = []
@@ -136,11 +133,13 @@ export class TencentMapAdapter implements MapAdapter {
       viewMode: "2D",
       showControl: false,
       mapStyleId: this.styleId(init.theme),
-      baseMap: { type: "vector", features: ["base", "building2d", "point", "label", "arrow"] },
+      baseMap: tencentBaseMap(false),
     })
     this.map = map
+    this.workbenchLayers = new TencentWorkbenchLayers(sdk, map)
     this.polyline = new sdk.MultiPolyline({
       map,
+      zIndex: tencentLayerOrder.routes,
       styles: {},
       geometries: [],
       disableInteractive: true,
@@ -208,6 +207,8 @@ export class TencentMapAdapter implements MapAdapter {
     this.sdkEvents = []
     for (const overlay of this.overlays.values()) overlay.destroy()
     this.overlays.clear()
+    this.workbenchLayers?.destroy()
+    this.workbenchLayers = null
     this.polyline?.destroy()
     this.polyline = null
     this.map?.destroy()
@@ -305,6 +306,10 @@ export class TencentMapAdapter implements MapAdapter {
       overlay.setSpec(spec, zIndex)
     }
     this.markers = structuredClone(markers)
+  }
+
+  setOverlays(spec: MapOverlays) {
+    this.workbenchLayers?.set(spec)
   }
 
   setRoutes(routes: RouteSpec[], options: RouteUpdateOptions = {}) {

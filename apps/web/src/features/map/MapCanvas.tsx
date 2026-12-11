@@ -11,8 +11,10 @@ import { useTheme } from "@/lib/theme"
 import { createMapAdapter } from "./adapters"
 import type { MapAdapter, MapEvents, MapPadding, RouteSpec } from "./adapters/types"
 import { dayTone, transitPalette } from "./dayTone"
+import { useLayerPreferences } from "./layerPreferences"
 import { MapLoadError } from "./MapLoadError"
 import { prefersReducedMotion } from "./markerDom"
+import { crossDayPaths, selectedWalkRing } from "./overlays"
 import { observeMapPadding } from "./padding"
 import { RouteLegend } from "./RouteLegend"
 import { RoutePresentation } from "./routePresentation"
@@ -40,6 +42,11 @@ export function MapCanvas({
   const { t } = useTranslation()
   const lang = useLang()
   const theme = useTheme()
+  const { walkRing, traffic, crossDayArcs } = useLayerPreferences()
+  const dayArcs = useMemo(
+    () => (crossDayArcs ? crossDayPaths(snapshot.days) : []),
+    [crossDayArcs, snapshot.days],
+  )
   const selectedStopId = useTripUi((s) => s.selectedStopId)
   const expandedStopId = useTripUi((s) => s.expandedStopId)
   const focusedDayId = useTripUi((s) => s.focusedDayId)
@@ -237,8 +244,23 @@ export function MapCanvas({
   }, [adapter, onReady])
 
   useEffect(() => {
-    if (!adapter || !presentation) return
+    if (!adapter) return
     adapter.setTheme(theme)
+    const style = getComputedStyle(document.documentElement)
+    adapter.setOverlays({
+      walkRingCenter: walkRing
+        ? selectedWalkRing(snapshot, selectedStopId, (n) =>
+            style.getPropertyValue(n === null ? "--brand" : `--day-${n}`).trim(),
+          )
+        : null,
+      showTraffic: traffic,
+      crossDayArcs: dayArcs,
+      arcColor: style.getPropertyValue("--ink-3").trim(),
+    })
+  }, [adapter, theme, walkRing, traffic, dayArcs, selectedStopId, snapshot])
+
+  useEffect(() => {
+    if (!adapter || !presentation) return
     adapter.setMarkers(specs.markers)
     const previousStopIds = new Set(allStops(previousSnapshot.current).map((stop) => stop.id))
     const added = allStops(snapshot).filter((stop) => !previousStopIds.has(stop.id))
@@ -273,7 +295,7 @@ export function MapCanvas({
         }).routes,
     })
     previousRoutes.current = specs.routes
-  }, [adapter, presentation, snapshot, theme, specs, specOptions, optimizePreview])
+  }, [adapter, presentation, snapshot, specs, specOptions, optimizePreview])
 
   useEffect(() => {
     if (!adapter || !host.current) return

@@ -69,6 +69,7 @@ export function createMapAdapter(): MapAdapter {
     getZoom: () => adapter?.getZoom() ?? zoom,
     isInteracting: () => adapter?.isInteracting() ?? false,
     setMarkers: (markers) => adapter?.setMarkers(markers),
+    setOverlays: (spec) => adapter?.setOverlays(spec),
     setRoutes: (routes, options) => adapter?.setRoutes(routes, options),
     animateRoutesTo: (routes, options) =>
       adapter?.animateRoutesTo(routes, options) ?? Promise.resolve(),

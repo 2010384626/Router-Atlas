@@ -5,7 +5,9 @@ import { Button } from "@/components/ui/button"
 import { IconButton } from "@/components/ui/icon-button"
 import { demoTrip } from "@/dev/fixtures/demoTrip"
 import { MobileMoreMenu, TopRightCluster } from "@/features/collab/TopRightCluster"
+import { DEFAULT_LAYER_PREFERENCES } from "@/features/map/layerPreferences"
 import { MapControls } from "@/features/map/MapControls"
+import { MapLayerMenu } from "@/features/map/MapLayerMenu"
 import { NavButton } from "@/features/nav/NavButton"
 import { BatchImportDialog } from "@/features/search/BatchImportDialog"
 import { MapClickPopover } from "@/features/search/MapClickPopover"
@@ -96,7 +98,11 @@ export function SearchSection() {
               <SearchBar variant="mobile" className="flex-1" />
               <MobileMoreMenu />
             </div>
-            <MapControls variant="mobile" className="absolute right-3 bottom-3" />
+            <MapControls
+              variant="mobile"
+              layers={<KitLayerMenu />}
+              className="absolute right-3 bottom-3"
+            />
           </MapBackdrop>
         </KitGroup>
 
@@ -124,7 +130,11 @@ export function SearchSection() {
           {/* 桌面右侧（DESIGN.md §3.1）：右上协作者与分享，右下地图控件，距边 16px */}
           <MapBackdrop testId="kit-desktop-right" className="relative h-[360px]">
             <TopRightCluster peers={demoTrip.peers} className="absolute top-4 right-4" />
-            <MapControls variant="desktop" className="absolute right-4 bottom-4" />
+            <MapControls
+              variant="desktop"
+              layers={<KitLayerMenu />}
+              className="absolute right-4 bottom-4"
+            />
           </MapBackdrop>
         </KitGroup>
       </div>
@@ -165,6 +175,18 @@ export function SearchSection() {
         </KitGroup>
       </div>
     </div>
+  )
+}
+
+/** The kit demonstrates the actual switches without changing a workspace preference. */
+function KitLayerMenu() {
+  const [preferences, setPreferences] = useState(DEFAULT_LAYER_PREFERENCES)
+  return (
+    <MapLayerMenu
+      preferences={preferences}
+      liveMap={false}
+      onChange={(layer, enabled) => setPreferences((current) => ({ ...current, [layer]: enabled }))}
+    />
   )
 }
 

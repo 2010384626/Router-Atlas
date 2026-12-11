@@ -265,6 +265,13 @@ export const en: Messages = {
     loadFailed: "The map failed to load",
     locateFailed: "Could not get your location. Check the location permission in your browser.",
     theme: "Theme",
+    layers: {
+      title: "Map layers",
+      walkRing: "500m walk ring",
+      traffic: "Live traffic",
+      crossDayArcs: "Cross-day arcs",
+      trafficHint: "Available on the live map only",
+    },
   },
 
   nav: {

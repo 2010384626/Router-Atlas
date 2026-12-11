@@ -39,6 +39,15 @@ export interface RouteSpec {
   paths: LatLng[][]
 }
 
+/** View-only layers; never part of route geometry, totals, camera bounds or the trip document. */
+export interface MapOverlays {
+  walkRingCenter: { position: LatLng; radiusM: number; color: string } | null
+  showTraffic: boolean
+  crossDayArcs: LatLng[][]
+  /** Resolved --ink-3 for the current theme (the SDK cannot resolve CSS variables). */
+  arcColor: string
+}
+
 export interface MapPadding {
   top: number
   right: number
@@ -79,6 +88,8 @@ export interface MapAdapter {
   getZoom(): number
   isInteracting(): boolean
   setMarkers(markers: MarkerSpec[]): void
+  /** Replace all optional workbench layers, independently of markers and route animations. */
+  setOverlays(spec: MapOverlays): void
   setRoutes(routes: RouteSpec[], options?: RouteUpdateOptions): void
   animateRoutesTo(routes: RouteSpec[], options: { duration: number }): Promise<void>
   on<E extends keyof MapEvents>(event: E, handler: (ev: MapEvents[E]) => void): () => void
@@ -90,6 +101,7 @@ export interface MapDebugState {
   readonly zoom: number
   readonly markers: readonly MarkerSpec[]
   readonly routes: readonly RouteSpec[]
+  readonly overlays: Readonly<MapOverlays>
   readonly padding: Readonly<MapPadding>
 }
 
