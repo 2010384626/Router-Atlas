@@ -5,6 +5,15 @@ import type { Messages } from "./zh-CN"
  * 语气：简短直接；句首大写其余小写（"Add a day"）；不用感叹号、不用 "please"；能用动词开头就用动词开头。
  */
 export const en: Messages = {
+  brand: {
+    kit: "Brand marks",
+    flat: "Navigation mark",
+    badges: "Line-field badges",
+    emblem: "Quantized orbit and four-point star",
+    scan: "Hover to scan",
+    reveal: "Reveal the source",
+    back: "Back to field",
+  },
   common: {
     appName: "Route Atlas",
     dayN: "Day {{n}}",
@@ -36,18 +45,15 @@ export const en: Messages = {
   },
 
   home: {
-    title: "Turn your places into a day that flows",
-    titleHighlight: "flows",
-    subtitle:
-      "Pick places on the map, get the best order in one tap, edit together, and jump straight into navigation.",
-    sampleCaption: "Sample trip · 2 days · 5 places",
-    sampleDescription:
-      "Static route illustration: Day 1 has 3 places and Day 2 has 2 places. These are not real roads.",
-    features: {
-      collab: "Real-time collaboration",
-      days: "A route for every day",
-      nav: "One tap to Amap, Baidu or Tencent Maps",
-    },
+    titleLine1: "Every route deserves",
+    titleLine2: "a calmer plan.",
+    startRoute: "Start a new route",
+    workspace: "Workspace",
+    navMyTrips: "My Trips",
+    navigation: "Home navigation",
+    openMenu: "Open navigation menu",
+    signIn: "Sign in",
+    signInUnavailable: "Account sign-in isn’t available yet. You can plan a trip as a guest.",
     myTrips: "My trips",
     tripCount_one: "{{count}} trip",
     tripCount_other: "{{count}} trips",
@@ -73,7 +79,6 @@ export const en: Messages = {
       delete: "Delete",
       leave: "Leave",
     },
-    footer: "© 2026 Route Atlas · License number pending",
   },
 
   trip: {

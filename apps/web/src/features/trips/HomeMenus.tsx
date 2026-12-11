@@ -1,6 +1,6 @@
 import type { TripListItem } from "@route-atlas/core"
 import { useMutation } from "@tanstack/react-query"
-import { Copy, Ellipsis, LogOut, Pencil, Smartphone, Trash2 } from "lucide-react"
+import { Copy, Ellipsis, LogOut, Pencil, Trash2 } from "lucide-react"
 import { useId } from "react"
 import { useTranslation } from "react-i18next"
 import { useNavigate } from "react-router"
@@ -70,30 +70,6 @@ export function TripCardMenu({
           onClick={() => onAction(trip.role === "owner" ? "delete" : "leave", trip)}
         >
           {t(trip.role === "owner" ? "home.tripMenu.delete" : "home.tripMenu.leave")}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
-
-export function HomeMoreMenu({ onTransfer }: { onTransfer: () => void }) {
-  const { t } = useTranslation()
-  const triggerId = useId()
-  return (
-    <DropdownMenu defaultOpen defaultTriggerId={triggerId}>
-      <DropdownMenuTrigger
-        id={triggerId}
-        render={<IconButton label={t("a11y.moreActions")} data-testid="home-more" />}
-      >
-        <Ellipsis />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <DropdownMenuItem
-          icon={<Smartphone />}
-          data-testid="home-menu-continue-on-phone"
-          onClick={onTransfer}
-        >
-          {t("common.continueOnPhone")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

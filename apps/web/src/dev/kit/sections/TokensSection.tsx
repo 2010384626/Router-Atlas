@@ -42,17 +42,17 @@ const SEMANTIC = [
 const EIGHT = [0, 1, 2, 3, 4, 5, 6, 7] as const
 
 const TYPE_SCALE = [
-  { token: "display", className: "text-display", spec: "44 / 52 · 700", sample: "home.title" },
+  { token: "display", className: "text-display", spec: "44 / 52 · 700", sample: "home.titleLine1" },
   {
     token: "display-sm",
     className: "text-display-sm",
     spec: "32 / 40 · 700",
-    sample: "home.title",
+    sample: "home.titleLine1",
   },
   { token: "title", className: "text-title", spec: "20 / 28 · 600", sample: "home.myTrips" },
   { token: "heading", className: "text-heading", spec: "15 / 22 · 600", sample: null },
-  { token: "body", className: "text-body", spec: "15 / 22 · 400", sample: "home.subtitle" },
-  { token: "lead", className: "text-lead", spec: "17 / 26 · 400", sample: "home.subtitle" },
+  { token: "body", className: "text-body", spec: "15 / 22 · 400", sample: "itinerary.emptyDay" },
+  { token: "lead", className: "text-lead", spec: "17 / 26 · 400", sample: "itinerary.emptyDay" },
   { token: "label", className: "text-label", spec: "13 / 18 · 500", sample: "itinerary.addDay" },
   {
     token: "caption",

@@ -6,6 +6,8 @@ services:
     build:
       context: .
       args:
+        # Canonical social image URL in the static HTML; never derived from request headers.
+        PUBLIC_ORIGIN: ${RA_PUBLIC_ORIGIN:-http://localhost}
         VITE_MAP_PROVIDER: ${RA_MAP_PROVIDER:-mock}
         VITE_TENCENT_MAP_KEY: ${RA_TENCENT_MAP_KEY:-}
         VITE_TENCENT_STYLE_LIGHT: ${RA_TENCENT_STYLE_LIGHT:-LIGHT}

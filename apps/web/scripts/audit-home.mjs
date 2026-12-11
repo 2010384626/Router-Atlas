@@ -12,7 +12,7 @@ import { preview } from "vite"
 process.env.NODE_ENV = "production"
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..")
 const webRoot = resolve(root, "apps/web")
-const output = resolve(root, ".chrome-tmp/m8-lighthouse")
+const output = resolve(root, process.env.RA_HOME_AUDIT_OUTPUT ?? ".chrome-tmp/m8-lighthouse")
 await mkdir(output, { recursive: true })
 const server = spawn(process.execPath, [resolve(root, "apps/server/dist/index.js")], {
   cwd: root,

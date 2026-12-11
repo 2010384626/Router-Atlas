@@ -6,6 +6,23 @@
 
 :root {
   --shadow-trip: 0 1px 2px rgba(15, 18, 34, 0.04), 0 8px 24px -12px rgba(15, 18, 34, 0.12);
+  /* Portal (§9). The sky and its white controls are independent of the editor palette. */
+  --portal-serif: Georgia, "Songti SC", "Noto Serif SC", "STSong", serif;
+  --sky-grad: linear-gradient(180deg, #4875f2 0%, #5f86f5 30%, #8698f7 58%, #b9aeeb 100%);
+  --sky-veil: linear-gradient(
+    180deg,
+    rgba(49, 82, 198, 0.14),
+    rgba(90, 96, 210, 0.05) 45%,
+    transparent 68%
+  );
+  --portal-cta-ink: #111827;
+  --portal-cta-shadow: 0 10px 28px rgba(24, 47, 135, 0.24);
+  --portal-cta-shadow-hover: 0 14px 34px rgba(24, 47, 135, 0.3);
+  --portal-text-shadow: 0 1px 2px rgba(15, 18, 34, 0.74), 0 2px 24px rgba(30, 58, 138, 0.24);
+  --portal-pill: rgba(255, 255, 255, 0.22);
+  --portal-control: rgba(255, 255, 255, 0.14);
+  --portal-control-line: rgba(255, 255, 255, 0.26);
+  --portal-art-mask: linear-gradient(to bottom, transparent, rgba(0, 0, 0, 0.65) 18%, black 34%);
   /* §2.1 中性色 */
   --bg: #f4f6fb;
   --surface: #ffffff;
@@ -152,6 +169,13 @@
 }
 
 [data-theme="dark"] {
+  --sky-grad: linear-gradient(180deg, #0b1126 0%, #14193d 32%, #1d1b4b 60%, #2b245c 100%);
+  --sky-veil: linear-gradient(
+    180deg,
+    rgba(8, 12, 30, 0.22),
+    rgba(16, 20, 52, 0.08) 48%,
+    transparent 70%
+  );
   --shadow-trip: 0 1px 2px rgba(15, 18, 34, 0.088), 0 8px 24px -12px rgba(15, 18, 34, 0.264);
   --bg: #0b0d14;
   --surface: #141722;

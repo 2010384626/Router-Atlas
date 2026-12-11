@@ -17,6 +17,7 @@ COPY packages/core/ ./packages/core/
 COPY apps/server/ ./apps/server/
 COPY apps/web/ ./apps/web/
 # These are PUBLIC browser settings. No SESSION_SECRET, WS Key or SK build args.
+ARG PUBLIC_ORIGIN
 ARG VITE_MAP_PROVIDER=mock
 ARG VITE_TENCENT_MAP_KEY=
 ARG VITE_TENCENT_STYLE_LIGHT=LIGHT

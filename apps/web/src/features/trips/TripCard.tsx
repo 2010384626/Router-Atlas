@@ -76,7 +76,7 @@ export function TripCard({
       >
         <TripThumbnail snapshot={snapshot ?? null} />
         <div className="flex flex-col gap-2 p-4">
-          <h2 className="ellipsis pe-8 text-heading text-ink">{trip.title}</h2>
+          <h3 className="ellipsis pe-8 text-heading text-ink">{trip.title}</h3>
           <p className="text-caption text-ink-2" data-testid="trip-card-info">
             {trip.regionName} · {t("home.cardDays", { count: trip.dayCount })} ·{" "}
             {t("home.cardPlaces", { count: trip.stopCount })}

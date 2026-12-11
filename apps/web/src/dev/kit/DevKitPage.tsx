@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next"
 import { LanguageToggle } from "@/components/ui/language-toggle"
 import { ThemeToggle } from "@/components/ui/theme-toggle"
+import { BrandSection } from "./sections/BrandSection"
 import { ItinerarySection } from "./sections/ItinerarySection"
 import { LayoutSection } from "./sections/LayoutSection"
 import { PrimitivesSection } from "./sections/PrimitivesSection"
@@ -21,6 +22,7 @@ export function DevKitPage() {
     { id: "search", title: t("devkit.sections.search"), Body: SearchSection },
     { id: "layout", title: t("devkit.sections.layout"), Body: LayoutSection },
     { id: "states", title: t("devkit.sections.states"), Body: StatesSection },
+    { id: "brand", title: t("brand.kit"), Body: BrandSection },
   ]
   return (
     <div data-testid="dev-kit" className="min-h-dvh bg-bg">

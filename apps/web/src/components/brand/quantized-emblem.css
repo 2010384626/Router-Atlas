@@ -1,0 +1,122 @@
+.qe-badge,
+.qe-poster {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  color: var(--on-brand);
+}
+
+.qe-badge {
+  flex: none;
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-brand);
+}
+
+.qe-poster {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 20px;
+  border-radius: var(--r-lg);
+}
+
+.qe-header,
+.qe-signature,
+.qe-reveal {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.qe-header {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.qe-signature {
+  font:
+    700 20px / 1.25 Georgia,
+    "Songti SC",
+    "Noto Serif SC",
+    serif;
+}
+
+.qe-art {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.qe-canvas,
+.qe-source {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.qe-canvas[data-unavailable] {
+  background: url("/brand/favicon.svg") center / contain no-repeat;
+}
+
+.qe-poster .qe-canvas,
+.qe-source {
+  transition: clip-path 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.qe-source {
+  pointer-events: none;
+  clip-path: inset(0 100% 0 0);
+}
+
+.qe-poster .qe-canvas,
+.qe-poster[data-source="true"] .qe-source {
+  clip-path: inset(0);
+}
+
+.qe-poster[data-source="true"] .qe-canvas {
+  clip-path: inset(0 0 0 100%);
+}
+
+.qe-reveal {
+  align-self: flex-start;
+  min-height: 44px;
+  padding-inline: 16px;
+  border: 1px solid color-mix(in srgb, currentColor 55%, transparent);
+  border-radius: var(--r-full);
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.qe-reveal:hover,
+.qe-reveal:active {
+  background: color-mix(in srgb, currentColor 16%, transparent);
+}
+
+.qe-reveal:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.qe-poster[data-source="true"] .qe-reveal svg {
+  transform: scaleX(-1);
+}
+
+@media (hover: none), (prefers-reduced-motion: reduce) {
+  .qe-hint {
+    visibility: hidden;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qe-source,
+  .qe-poster .qe-canvas {
+    transition: none;
+  }
+}

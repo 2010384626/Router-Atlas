@@ -1,6 +1,6 @@
 # Route Atlas · Web 端开发方案
 
-> 版本：v1.4（2026-12-08）。v1.1 加入中英双语与白天 / 黑夜双主题；v1.2 更新地图标记与路线的颜色参数；v1.3 将沿道路的真实路线纳入 M6；v1.4 按用户明确要求解除 M9 暂缓，完成执行模式后对 M0–M9 全面验收与修补，M10 正式部署另行进行。配套文件：[DESIGN.md](./DESIGN.md)（v2.2，设计规范，与本文件同等效力）。
+> 版本：v2.0（2026-12-10 定稿；2026-12-11 修订品牌量化线场与独立 `/auth` 页）。M0–M10（v1.x）已全部开发并完成公网部署验收。v2.0 在既有稳定架构上规划四项产品与视觉升级（M11–M14）：① **Portal 满屏天幕双主题响应式首页与双尺寸品牌体系**（小尺寸扁平 SVG + 60fps Canvas 动态量化线场 `<QuantizedEmblem />`）；② **唯一用户名 + 密码账号体系、独立 `/auth` 响应页、访客行程自动归属与跨端云同步**（保留零摩擦访客体验）；③ **四模态真实路线规划**（新增腾讯公交 / 地铁换乘 `transit` 及其日预算与换乘详情）；④ **腾讯地图深度自定义图层**（500m 步行可达圈、实时路况开关、跨天衔接弧线）。**双模板路线海报导出**明确记为“暂缓 / 后续阶段”，不纳入本轮开发。配套文件：[DESIGN.md](./DESIGN.md)（v3.0，设计规范，与本文件同等效力）。
 > 背景材料：仓库根目录的 `多点路线规划应用调研---Google-Gemini.md`（产品由来，仅供了解，**不是需求来源**；需求以本文件为准）。
 
 ---
@@ -46,27 +46,29 @@ Route Atlas 是一款多点路线规划工具：把想去的地方放到一张�
 - **加点方式**：搜索加点、地图点选加点、粘贴多行地名批量加点。
 - **行程结构**：行程 → 天（Day 1 / Day 2 …）→ 站点；另有"待安排"候选池放还没定哪天去的点。
 - **手动排序**：站点在同一天内、跨天、与候选池之间拖拽移动。
-- **路程信息**：相邻两站之间的距离与预计时间，每天的合计。出行方式按天设置：驾车 / 步行 / 骑行。
-- **真实路线（M6）**：稳定状态下，当前聚焦的天（没有聚焦时为活动的天）优先展示与出行方式对应的道路路径、方向箭头和站点编号；其他天保留淡化的概览。拖拽时用明确区分的示意线即时预览，放下后再更新真实路径。路径不可用时退回带说明的示意线；已显示的道路路径与路段数字必须来自同一份规划结果（§6.3、§7.4–7.5）。
+- **路程信息**：相邻两站之间的距离与预计时间，每天的合计。出行方式按天设置：驾车 / 步行 / 骑行 / 公交地铁（v2.0 M13 扩展为四模态）。
+- **真实路线（M6；M13 扩展公交）**：稳定状态下，当前聚焦的天（没有聚焦时为活动的天）优先展示与出行方式对应的道路路径（或公交换乘分段几何）、方向箭头和站点编号；其他天保留淡化的概览。拖拽时用明确区分的示意线即时预览，放下后再更新真实路径。路径不可用时退回带说明的示意线；已显示的道路路径与路段数字必须来自同一份规划结果（§6.3、§7.4–7.5）。
 - **智能排序**：对某一天的站点求最顺路的顺序，可固定第一站为起点、最后一站为终点。结果可撤销。
-- **协作**：分享链接邀请，免注册加入；看到谁在线、谁选中了哪个站点；编辑权限与只读权限两种链接。
+- **协作与账号云同步（M5 + v2.0 M12）**：保持免注册访客零摩擦建行程与分享链接邀请；同时提供可选的**唯一用户名 + 密码**账号登录/注册，经由独立响应页 `/auth` 完成认证（支持安全同源 `?next=` 回跳，保留本地编辑零丢失），登录后自动归属当前浏览器的访客行程，实现跨设备“我的行程”云同步；仍保留扫码身份转移。
+- **地图自定义图层（v2.0 M14）**：工作台提供可按需开关的 500m 步行可达圈、腾讯实时路况图层与跨天衔接弧线。
+- **首页门户与品牌标识（v2.0 M11）**：Portal 满屏天幕双主题响应式首页（白天 + 黑夜 B 方案）、双尺寸品牌体系（顶栏扁平 SVG + Canvas 动态量化线场 `<QuantizedEmblem />` 及同源静态图标）、全端去副标题两行无逗号大标题与纯白主 CTA。
 - **导航**：每个站点一个"去这里"按钮；记住用户偏好的地图 App，可随时切换。
-- **多端适配**：桌面浏览器与手机浏览器都是一等公民（响应式）。
+- **多端适配**：桌面浏览器、平板竖屏与手机浏览器都是一等公民（响应式）。
 - **双语**：简体中文与英文两套完整文案，自动识别并可手动切换（§10.4）。
-- **双主题**：白天（浅色）与黑夜（深色），默认跟随系统，可手动切换，地图底图随之切换（§10.5）。
+- **双主题**：白天（浅色）与黑夜（深色），默认跟随系统，可手动切换，首页天幕插画与地图底图随之切换（§10.5）。
 
-### 1.3 明确不做（本期）
+### 1.3 明确不做（本阶段）与暂缓项
 
-- 公交换乘出行方式（腾讯的批量距离接口不支持公交）。
-- 应用内逐转向导航、语音播报、持续定位跟随、偏航重算、实时交通着色、多备选路线选择、收费 / 高速等路线偏好设置。真实路线用于行程规划预览，不保证实际通行；出发时仍交给导航 App。
+- 应用内逐转向导航、语音播报、持续定位跟随、偏航重算、多备选路线选择、收费 / 高速等路线偏好设置。真实路线用于行程规划预览，不保证实际通行；出发时仍交给导航 App。
 - 大模型相关能力（自然语言提取地名、偏好理解）。"智能排序"是算法求解，不调用大模型。
 - 营业时间、天气、停留时长、时间轴推演（后续阶段）。
 - UGC 广场、公开路线模板、投票、分头行动、会员与支付。
-- 邮箱 / 手机号 / 微信登录（本期是访客身份 + 分享链接，见 §6.2）。
+- 邮箱 / 手机号短信 / 微信 OAuth 登录（v2.0 M12 只做唯一用户名 + 密码轻量账号，不接第三方认证与短信通道）。
+- **双模板路线海报导出（暂缓 / Shelved）**：规格已留档于 DESIGN.md §11，不纳入 M11–M14 实施范围，待后续用户确认后再立项。
 - 微信小程序、鸿蒙元服务、原生 App（但 `packages/core` 必须保持纯 TypeScript、不依赖 DOM，供小程序端以后复用）。
 - 中英文以外的语言。
 - 地点数据与地图底图文字的翻译：地点名称、地址、地图上的标注都来自腾讯地图，是中文；英文界面下这些内容仍显示中文。
-出行执行模式 M9 已于 **2026-12-08 按用户明确要求启用**，不再属于暂缓范围；仅实现 §11 M9 与 DESIGN §8，不扩展为应用内导航。
+出行执行模式 M9 已于 2026-12-08 完成落地，仅实现 §11 M9 与 DESIGN §8，不扩展为应用内导航。
 
 ---
 
@@ -191,6 +193,7 @@ D:\Route Atlas\
 │        ├─ app/ router.tsx · providers.tsx · routes/
 │        ├─ features/
 │        │  ├─ trips/           # 首页、行程列表、新建行程
+│        │  ├─ auth/            # 独立 /auth 认证页、表单、已登录用户菜单（M12）
 │        │  ├─ trip/            # 文档绑定：useTrip、selectors、actions、undo
 │        │  ├─ itinerary/       # 行程面板、DaySection、StopCard、LegConnector、PoolSection、拖拽
 │        │  ├─ map/             # MapCanvas、adapters/{types,mock,tencent}、markerDom、routes
@@ -200,7 +203,9 @@ D:\Route Atlas\
 │        │  ├─ nav/             # NavButton、NavChooser、launch.ts
 │        │  ├─ collab/          # 连接管理、在场、ShareDialog、头像
 │        │  └─ go/              # 出行执行模式（M9）
-│        ├─ components/ui/      # shadcn 生成的基础组件
+│        ├─ components/
+│        │  ├─ brand/           # BrandMark（小尺寸扁平 SVG）、QuantizedEmblem（Canvas 量化线场，M11）
+│        │  └─ ui/              # shadcn 生成的基础组件
 │        ├─ lib/ api.ts · env.ts · platform.ts · i18n.ts · theme.ts
 │        ├─ styles/ tokens.css · globals.css
 │        └─ locales/ zh-CN.ts · en.ts
@@ -240,7 +245,7 @@ Y.Doc
 │    rank      : string              // 分数索引，决定天的顺序
 │    title     : string              // 可空；空时显示 "Day N"（N 为排序后的序号）
 │    date      : string              // 可空，YYYY-MM-DD
-│    mode      : "driving" | "walking" | "bicycling"
+│    mode      : "driving" | "walking" | "bicycling" | "transit"
 │    color     : number              // 0–7，对应 DESIGN.md 的每日色板
 │    lockStart : boolean             // 智能排序时固定第一站
 │    lockEnd   : boolean             // 智能排序时固定最后一站
@@ -312,6 +317,9 @@ applyOrder(doc, dayId, orderedStopIds) // 智能排序结果：一次性重写�
 ```
 users
   id TEXT PK                  -- nanoid
+  username TEXT NULL UNIQUE   -- v2.0 M12：唯一用户名（存规范化小写，3–24 位 [a-z0-9_-]）；访客为 NULL
+  password_hash TEXT NULL     -- v2.0 M12：Node crypto.scrypt 加随机盐哈希（格式 scrypt$salt$hash）；访客为 NULL
+  is_guest INTEGER NOT NULL DEFAULT 1 -- 1 为访客，0 为已注册账号
   nickname TEXT NOT NULL      -- 默认按建号时的语言："旅行者1234" 或 "Traveler 1234"
   color INTEGER NOT NULL      -- 0–7，协作者色，见 DESIGN.md §2.3
   email TEXT NULL UNIQUE      -- 预留，本期不用
@@ -361,7 +369,14 @@ identity_transfers
 - **访客身份**：浏览器首次访问时调用 `POST /api/auth/guest`，服务端建一条 `users` 记录并种下 Cookie `ra_session`（JWT，载荷 `{ uid }`，有效期 400 天，`HttpOnly; SameSite=Lax`，生产环境加 `Secure`）。之后所有 `/api/*` 请求由中间件解析出 `uid`；没有有效 Cookie 时返回 401，前端自动补一次 guest 调用后重试。
 - **加入行程**：打开 `/join/{token}` → 前端调用 `POST /api/join/{token}` → 服务端按 token 是 `edit_token` 还是 `view_token` 写入 `trip_members`（已是更高权限则不降级）→ 返回 `tripId` → 前端跳到 `/trip/{tripId}`。
 - **权限**：`owner` 可改标题、删行程、重置分享链接；`editor` 可编辑内容；`viewer` 只读。非成员访问行程一律 404（不暴露行程是否存在）。
-- **换设备继续**：`POST /api/me/transfer` 生成 5 分钟有效的一次性 token，前端显示成二维码和链接 `/transfer/{token}`。另一台设备打开后调用 `POST /api/auth/transfer/{token}`，服务端把该设备的 Cookie 换成同一个 `uid`。用途是"电脑上排好，手机扫码后在我的行程里直接看到"。
+- **唯一用户名账号与云同步（v2.0 M12）**：
+  - 保留零摩擦访客体验；用户可随时通过 `POST /api/auth/register`（`{ username, password, nickname? }`）或 `POST /api/auth/login`（`{ username, password }`）升级或登录账号。
+  - 密码使用 Node 内置 `crypto.scrypt` + 16 字节随机盐 + `crypto.timingSafeEqual` 校验，不引入原生编译依赖；登录与注册接口加严格限流（每 IP 10 次/分钟）。
+  - **访客行程自动归属**：
+    - 注册时若当前会话已是访客（`is_guest = 1`），在同一事务内直接把该访客记录就地升级（写入 `username`、`password_hash`、`is_guest = 0`），其原有 `trips` 与 `trip_members` 零迁移成本自动保留。
+    - 登录到已有账号时，若当前浏览器存在访客 `uid` 且拥有行程/成员关系，在同一事务内将该访客作为 `owner` 的行程转归目标账号、合并 `trip_members`（保留更高权限），随后签发目标账号的 `ra_session` Cookie。
+  - `POST /api/auth/logout` 清除登录会话 Cookie，前端随后按需自动补建新访客会话，不删除云端已保存的行程。
+- **换设备继续**：`POST /api/me/transfer` 生成 5 分钟有效的一次性 token，前端显示成二维码和链接 `/transfer/{token}`。另一台设备打开后调用 `POST /api/auth/transfer/{token}`，服务端把该设备的 Cookie 换成同一个 `uid`。用途是"电脑上排好，手机扫码后在我的行程里直接看到"（访客与登录账号均适用）。
 
 ### 6.3 REST API
 
@@ -372,7 +387,10 @@ identity_transfers
 | 方法与路径 | 说明 |
 | --- | --- |
 | `POST /auth/guest` | 请求体 `{ locale: "zh-CN" \| "en" }`，用于生成默认昵称。建访客并种 Cookie；已有有效 Cookie 时直接返回当前用户 |
-| `GET /me` | `{ id, nickname, color }` |
+| `POST /auth/register`（M12） | `{ username, password, nickname? }`。用户名 3–24 位 `[a-zA-Z0-9_-]`，不区分大小写唯一；密码 ≥ 8 位。访客就地升级并保留其行程；重名返回 409 `USERNAME_TAKEN` |
+| `POST /auth/login`（M12） | `{ username, password }`。校验通过后自动合并当前访客行程并种新 Cookie；失败统一返回 401 `INVALID_CREDENTIALS` |
+| `POST /auth/logout`（M12） | 清除 `ra_session` Cookie |
+| `GET /me` | `{ id, username: string \| null, isGuest: boolean, nickname, color }` |
 | `PATCH /me` | 改昵称（1–20 字） |
 | `POST /me/transfer` | `{ token, url, expiresAt }` |
 | `POST /auth/transfer/:token` | 接管身份 |
@@ -469,7 +487,10 @@ interface GeoProvider {
   - 逆地址解析：`GET https://apis.map.qq.com/ws/geocoder/v1/`（`location=lat,lng`、`get_poi=1`）
   - 批量距离：`https://apis.map.qq.com/ws/distance/v1/matrix`（`mode`、`from`、`to`；坐标格式 `lat,lng`，多个用 `;` 分隔）。限制：起点数 × 终点数 ≤ 625，单侧 ≤ 50。**计量按起终点对数算，不按请求次数算。**
   - 城市搜索：`GET https://apis.map.qq.com/ws/district/v1/search`（`keyword`）。
-  - **路线规划（M6）**：`GET https://apis.map.qq.com/ws/direction/v1/{driving|walking|bicycling}/`，`from` / `to` 为 `lat,lng`。只取第一条有效推荐方案；驾车明确用 `policy=LEAST_TIME`、`get_mp=0`、`get_speed=0`、`no_step=1`，步行 / 骑行不传驾车专属参数。M6 三种方式统一按相邻有向点对请求，不依赖途经点能力，不调用付费的 `waypoint_order=1`。驾车多途经点合批留待有真实用量依据时优化，不作为本次验收条件。
+  - **路线规划（M6；M13 扩展公交）**：
+    - 驾车 / 步行 / 骑行：`GET https://apis.map.qq.com/ws/direction/v1/{driving|walking|bicycling}/`，`from` / `to` 为 `lat,lng`。只取第一条有效推荐方案；驾车明确用 `policy=LEAST_TIME`、`get_mp=0`、`get_speed=0`、`no_step=1`，步行 / 骑行不传驾车专属参数。
+    - **公交 / 地铁换乘（v2.0 M13）**：`GET https://apis.map.qq.com/ws/direction/v1/transit`，`from` / `to` 为 `lat,lng`，`policy=LEAST_TIME`。只取第一条有效换乘方案，解析 `steps` 中的 `WALKING` 与 `TRANSIT`（含 `lines[0].title`、`vehicle`、`color`、`station_count`、起止站名与各段 `polyline`），在 `PathLeg` 中附带可选 `transitSteps` 供前端渲染官方线路色与换乘胶囊；步行接驳段与乘车段各自保留解码后坐标。
+    - 四种方式统一按相邻有向点对请求，不依赖途经点能力，不调用付费的 `waypoint_order=1`。驾车多途经点合批留待有真实用量依据时优化。
   - **签名是必须的**（这个 Key 不带签名会返回 `status: 111`）。全部用 GET 请求，签名算法已实测通过：
     1. 把所有请求参数（含 `key`，不含 `sig`）按参数名升序排列，拼成 `k1=v1&k2=v2`，**值用原文，不做 URL 编码**。
     2. `sig = md5( 路径 + "?" + 上一步的串 + SK )`，取 32 位小写十六进制。路径例如 `/ws/place/v1/suggestion`、`/ws/geocoder/v1/`（注意这个路径末尾有斜杠，签名里也要带）。
@@ -500,7 +521,8 @@ interface GeoProvider {
 
 **配额保护与降级**（`quota.ts`）：
 
-- 距离服务按“起终点对数”累加；路线规划按实际上游请求次数（含重试）累加，分别记 `route:driving`、`route:walking`、`route:bicycling`，使用 §14 的独立预算。并发前先原子预留，不因并发穿透日上限；命中缓存 / 合并到既有请求不重复扣额度。
+- 距离服务按“起终点对数”累加；路线规划按实际上游请求次数（含重试）累加，分别记 `route:driving`、`route:walking`、`route:bicycling`、`route:transit`（M13 新增），使用 §14 的独立预算。并发前先原子预留，不因并发穿透日上限；命中缓存 / 合并到既有请求不重复扣额度。
+- **公交换乘排序与缓存说明（M13）**：腾讯批量距离矩阵不支持公交，因此 `mode === "transit"` 时：`/route/optimize` 直接使用 §7.3 的估算矩阵（标 `source: "estimate"`）；`/route/path` 走腾讯 `/ws/direction/v1/transit` 并按 15 分钟 TTL 缓存到 `geo_cache`；mock 模式下返回确定性的“步行 + 轨交 + 步行”三段式夹具，带官方测试色与换乘摘要。
 - 路径请求共享进程级队列：默认最多 2 个上游请求并发、所有方式合计每秒最多启动 1 个（按控制台确认值调整）；不对一天 39 段直接 `Promise.all`。单次上游超时 8 秒，`/route/path` 总预算 60 秒，前端该接口超时 65 秒；排队超过总预算的项标 `upstream` 降级。加载不锁住地图或编辑器，不承诺路径网络时间包含在排序预览动画中。
 - 调用者离开、切天或顺序失效时撤销订阅，停止无订阅者的排队任务；已发出的请求可能仍计费，需靠前端防抖与服务端合并避免浪费，不能把取消当作额度退还。
 - `suggest` / `reverse` / `resolve-batch` 额度用尽：503，`code="GEO_QUOTA"`。前端提示“今日搜索额度已用完，仍可在地图上直接点选”。
@@ -585,6 +607,7 @@ solveOrder(input: {
 | driving | 1.4 | 30 km/h |
 | walking | 1.25 | 4.8 km/h |
 | bicycling | 1.3 | 13 km/h |
+| transit | 1.35 | 22 km/h |
 
 `distanceM = haversine × 绕行系数`，`durationS = distanceM / 速度`。
 
@@ -696,6 +719,9 @@ M6 按 `kind` 拆开同一天的道路、失败示意段与末端连接，同一
 - 箭头：当前天的有效道路路径必须有方向指示。优先使用官方 `showArrow` / `arrowOptions`，不传不存在的颜色字段。文档只列出 width / height / space / animSpeed：原生箭头颜色不可调时，两主题都允许使用其静态默认色，需保证辨识度；5px 线上按实测缩小图标或在适配层加轻量屏幕空间箭头。不能延续 M4 的“因主题颜色不符而省略”作为 M6 完成态。示意 / 末端连接 / dimmed / 过期线不画箭头。
 - `click` 事件：腾讯地图在点到底图 POI 时事件对象里带 `poi`，原样透传。这样点选 POI 不消耗逆地址解析配额。
 - `setPadding`：用地图的视野偏移 / `fitBounds` 的 `padding` 选项实现。
+- **深度自定义图层（v2.0 M14）**：在 `MapAdapter` 上扩展轻量声明式方法 `setOverlays(opts: { walkRingCenter?: { position: LatLng; radiusM: number; color: string } | null; showTraffic?: boolean; crossDayArcs?: LatLng[][] })`：
+  - 腾讯适配器使用 `TMap.MultiCircle` 渲染 500m 步行可达圈、`TMap.TrafficLayer` 控制实时路况开关、`TMap.MultiPolyline` 渲染跨天虚弧线。
+  - mock 适配器用 SVG `<circle>` 与 `<path>` 渲染步行圈与跨天弧线，并记录 `showTraffic` 状态到 `__raMap` 供自动化测试断言。
 - 以上类名和选项是意图说明，实现前逐项对照腾讯 JavaScript API GL 的参考手册。
 
 选择逻辑放在 `features/map/adapters/index.ts`：有 Key 且 provider 为 `tencent` 时用腾讯，否则用 mock，并在控制台提示一次当前使用的适配器。
@@ -750,6 +776,7 @@ buildNavLinks(app: NavApp, dest: { name: string; lat: number; lng: number }, mod
 | 路径 | 页面 |
 | --- | --- |
 | `/` | 首页。有行程时显示"我的行程"；没有时显示引导区和"新建行程" |
+| `/auth` | 独立登录 / 注册页（M12；支持可选 `?mode=login\|register` 与安全同源 `?next=` 回跳；桌面/平板横屏左右分栏，平板竖屏/手机单栏） |
 | `/trip/:tripId` | 行程编辑器（核心页面） |
 | `/trip/:tripId/go` | 出行执行模式（M9） |
 | `/join/:token` | 加入行程，成功后跳转 |
@@ -793,7 +820,7 @@ buildNavLinks(app: NavApp, dest: { name: string; lat: number; lng: number }, mod
 **文案文件**
 
 - `locales/zh-CN.ts` 是基准，导出一个嵌套对象；`locales/en.ts` 必须满足 `typeof zhCN` 的类型（缺键或多键在类型检查阶段报错）。
-- 键按功能分组：`common`、`home`、`trip`、`itinerary`、`search`、`route`（路径状态 / 降级）、`optimize`、`nav`、`share`、`go`、`errors`（按错误 `code`）、`a11y`（`aria-label` 与播报用语）。
+- 键按功能分组：`common`、`home`、`auth`（M12）、`trip`、`itinerary`、`search`、`route`（路径状态 / 降级）、`optimize`、`nav`、`share`、`go`、`errors`（按错误 `code`）、`a11y`（`aria-label` 与播报用语）。
 - 插值用 i18next 的 `{{name}}` 语法。英文里涉及数量的文案用单复数形式（i18next 的 `_one` / `_other` 后缀），例如 "1 place" / "3 places"；中文只有一种形式。
 - 两种语言的固定文案见 DESIGN.md §7。
 
@@ -991,6 +1018,41 @@ buildNavLinks(app: NavApp, dest: { name: string; lat: number; lng: number }, mod
 
 ---
 
+### v2.0 升级里程碑（M11–M14，接续 M10 之后按序执行）
+
+M0–M10 已全部落地并完成公网部署（见 `PROGRESS.md`）。后续按 **M11 → M12 → M13 → M14** 顺序执行，每次只做一个里程碑，完成后跑 `npm run check`、提交并追加 `PROGRESS.md`。双模板路线海报导出保持暂缓，不纳入 M11–M14。
+
+#### M11 · Portal 双主题响应式首页与双尺寸品牌体系
+
+- 将 `docs/web/mockup/hero-portal-sky.png`（白天）与 `docs/web/mockup/hero-portal-night-2.png`（黑夜 B 方案）优化为 WebP/AVIF（保留高画质并控制首屏体积预算）纳入 `apps/web/public/` 或静态资源目录；不再引入早期厚涂图 `logo-portal-1.png`，浏览器 Favicon / PWA App Icon 改由同源几何或量化线场静态帧导出轻量化资产。
+- 按 DESIGN.md §9.1 实现双尺寸品牌组件：顶栏小尺寸扁平 SVG `<BrandMark />` 与零依赖 60fps Canvas 动态量化线场 `<QuantizedEmblem />`（`poster` 51×21 / `badge` 29×13 等预设、各向异性四角星尖端保真、常驻扫光 + `Hover to scan` + `Reveal the source`、`prefers-reduced-motion: reduce` 静态回退，并纳入 `/dev/kit` 便于检验）。
+- 按 DESIGN.md §9 实现满屏天幕响应式首页：桌面 / 平板 / 手机三端竖屏天空延展与遮罩融合、全端无副标题 + 两行无逗号衬线主标题、纯白主 CTA、手机端紧凑顶栏与毛玻璃抽屉；中英双语与白天/黑夜无缝切换；下方“我的行程”网格保持复用。
+- 验收：`npm run check` 与 `npm run e2e` 通过；桌面 1440×900、平板 768×1024、手机 390×844 × 白天/黑夜 × 中英文检查无文字裁切、无横向溢出、机器人完整入画；`<QuantizedEmblem />` 在各预设尺寸与减动效模式下正常渲染；首页首屏 JS（gzip）仍 ≤ 200 KB。
+
+#### M12 · 唯一用户名账号体系、访客归属与云端同步
+
+- 数据库增量迁移：`users` 表新增 `username`、`password_hash`、`is_guest`。
+- 服务端实现 `POST /api/auth/register`、`POST /api/auth/login`、`POST /api/auth/logout`、扩展 `GET /api/me`；使用 `crypto.scrypt` 哈希与防枚举限流；事务内完成访客就地升级或登录时访客行程自动归属合并。
+- 前端按 DESIGN.md §4.10 实现独立 `/auth` 路由页（`AuthPage`）：
+  - 桌面端（`≥ 1024px`）47/53 满高左右分栏（左侧内嵌圆角钴蓝 `<QuantizedEmblem variant="poster" />` 海报 + `Hover to scan` + `Reveal the source →`，右侧居中表单）；平板端自适应（`≥ 860px` 44/56 分栏，`768–859px` 单栏居中）；手机端（`< 768px`）独立单栏整页（居中 `64×64` `<QuantizedEmblem variant="badge" />` + 表单，避开软键盘弹窗问题）。
+  - 严格校验同源相对路径 `?next=` 回跳（拒绝 `//` 及外域协议，回退 `/`），从首页或 `/trip/:tripId` 进入并回跳时依靠 Yjs 本地持久化保持编辑零丢失。
+  - 实现登录/注册分段切换、访客行程归属提示条、`暂不登录，继续以访客使用` 返回、已登录顶栏头像菜单与退出登录。
+- 验收：服务端集成测试覆盖注册、重名 409、错误密码 401、限流 429、访客建行程后注册/登录自动归属、跨上下文登录看到云端行程；Playwright e2e 覆盖桌面分栏与手机单栏 `/auth`、完整注册/登录/退出、`?next=` 同源回跳与开放重定向拦截、从行程页往返编辑零丢失及访客零摩擦回归。
+
+#### M13 · 四模态真实路线（公交 / 地铁换乘）
+
+- `packages/core`：`TravelMode` 扩展 `"transit"`，`PathLeg` 扩展可选 `transitSteps` 字段与 zod 校验，更新 `geo.ts` 估算参数与 `nav.ts` 三家地图公交唤起参数（高德 `mode=bus`、百度 `mode=transit`、腾讯 `type=bus`）。
+- 服务端：`GeoProvider` 支持 `transit`；实现腾讯 `/ws/direction/v1/transit` 适配、解码与换乘步骤提取、`route:transit` 独立日预算（`GEO_DAILY_LIMIT_ROUTE_TRANSIT`）与 15 分钟缓存；实现 mock 确定性公交换乘夹具。
+- 前端：DaySection 分段控件扩展为 4 项；LegConnector 渲染换乘线路胶囊与步行接驳摘要；地图适配器按官方线路色（回退 `--day-N`）绘制乘车实线、步行短虚线与换乘节点。
+- 验收：核心单测 + 服务端集成测试 + Playwright e2e 覆盖切公交模式、换乘胶囊、官方色线段、配额降级与中英文双主题；真实腾讯密钥低调用验证公交规划（1–2 段）。
+
+#### M14 · 腾讯地图深度自定义图层与 v2.0 全面验收
+
+- 扩展 `MapAdapter.setOverlays`：实现 500m 步行可达圈、腾讯实时路况图层开关与跨天衔接弧线，及工作台“图层”弹出菜单与 `localStorage` 偏好记忆。
+- 完成 M11–M14 全量 `npm run check`、`npm run e2e`、`npm run build`、`npm run verify:production` 回归，更新视觉基线并执行公网部署发布。
+
+---
+
 ## 12. 测试策略
 
 | 层 | 工具 | 覆盖 |
@@ -1044,11 +1106,12 @@ TENCENT_WEB_SK=                            # 浏览器 Key 的 SK，仅服务端
 GEO_DAILY_LIMIT_SUGGEST=800                # 保守默认值，按控制台实际额度的 80% 填
 GEO_DAILY_LIMIT_REVERSE=800
 GEO_DAILY_LIMIT_MATRIX_PAIRS=4000
-# M6 增补：以下是应用预算，不是腾讯承诺的免费额度；0 可关闭该方式的新上游调用
+# M6 / M13 增补：以下是应用预算，不是腾讯承诺的免费额度；0 可关闭该方式的新上游调用
 GEO_DAILY_LIMIT_ROUTE_DRIVING=200
 GEO_DAILY_LIMIT_ROUTE_WALKING=200
 GEO_DAILY_LIMIT_ROUTE_BICYCLING=200
-GEO_ROUTE_QPS=1                            # 三种方式共用的保守启动速率；以控制台更低的限制为准
+GEO_DAILY_LIMIT_ROUTE_TRANSIT=200
+GEO_ROUTE_QPS=1                            # 四种方式共用的保守启动速率；以控制台更低的限制为准
 GEO_ROUTE_CONCURRENCY=2                    # 全进程共用，不按每个用户分别放大
 
 # ── web（Vite，只有 VITE_ 前缀的会进前端）──

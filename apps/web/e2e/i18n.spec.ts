@@ -58,20 +58,22 @@ function hanTextOnPage(page: Page) {
 test("切换语言：首页文字、<html lang> 与页面标题同步变化，刷新后保持", async ({ page }) => {
   await page.goto("/")
   const html = page.locator("html")
-  const title = page.getByTestId("home-title")
-  const subtitle = page.getByTestId("home-subtitle")
+  const lines = page.getByTestId("home-title").getByTestId("home-title-line")
+  const startRoute = page.getByTestId("new-trip-empty")
   const zhOption = page.getByTestId("lang-option-zh-CN")
   const enOption = page.getByTestId("lang-option-en")
+  // Product copy approved in DESIGN §7. Do not derive these expectations from the implementation.
+  const zhLines = ["每一次路线规划", "都值得更加从容"]
+  const enLines = ["Every route deserves", "a calmer plan."]
 
   await expect(html).toHaveAttribute("lang", "zh-CN")
-  await expect(title).not.toBeEmpty()
-  const zhTitle = (await title.textContent()) ?? ""
-  const zhSubtitle = (await subtitle.textContent()) ?? ""
+  await expect(lines).toHaveText(zhLines)
+  await expect(startRoute).toHaveText("开启新路线")
   expect(await isSelected(zhOption)).toBe(true)
 
   await enOption.click()
-  await expect(title).not.toHaveText(zhTitle)
-  await expect(subtitle).not.toHaveText(zhSubtitle)
+  await expect(lines).toHaveText(enLines)
+  await expect(startRoute).toHaveText("Start a new route")
   await expect(html).toHaveAttribute("lang", "en")
   await expect(page).toHaveTitle(/Route Atlas/)
   await expect.poll(() => isSelected(enOption)).toBe(true)
@@ -79,18 +81,18 @@ test("切换语言：首页文字、<html lang> 与页面标题同步变化，�
   expect(await storedLang(page)).toBe("en")
   // 界面上不残留中文（DESIGN.md §10）
   expect(await hanTextOnPage(page)).toEqual([])
-  const enTitle = (await title.textContent()) ?? ""
 
   await page.reload()
   await expect(html).toHaveAttribute("lang", "en")
-  await expect(title).toHaveText(enTitle)
+  await expect(lines).toHaveText(enLines)
+  await expect(startRoute).toHaveText("Start a new route")
   await expect(page).toHaveTitle(/Route Atlas/)
   await expect.poll(() => isSelected(enOption)).toBe(true)
   expect(await isSelected(zhOption)).toBe(false)
 
   await zhOption.click()
-  await expect(title).toHaveText(zhTitle)
-  await expect(subtitle).toHaveText(zhSubtitle)
+  await expect(lines).toHaveText(zhLines)
+  await expect(startRoute).toHaveText("开启新路线")
   await expect(html).toHaveAttribute("lang", "zh-CN")
   await expect.poll(() => isSelected(zhOption)).toBe(true)
   expect(await storedLang(page)).toBe("zh-CN")

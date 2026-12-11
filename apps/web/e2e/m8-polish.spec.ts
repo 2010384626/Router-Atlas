@@ -101,7 +101,8 @@ test("M8: query failures offer retry; empty itinerary and loading skeletons rema
   await expect(error).toBeVisible()
   fail = false
   await error.getByRole("button").click()
-  await expect(page.getByTestId("home-title")).toBeVisible()
+  await expect(error).toBeHidden()
+  await expect(page.getByTestId("my-trips").getByTestId("new-trip-card")).toBeVisible()
   await openServerTrip(page, "Empty M8")
   await expect(page.getByTestId("itinerary-list")).toBeVisible()
   await expect(page.getByTestId("route-status")).toHaveCount(0)

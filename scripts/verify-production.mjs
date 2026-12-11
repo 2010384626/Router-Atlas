@@ -481,6 +481,31 @@ async function verify() {
   }
   pass("real production static hosting, deep-link SPA fallback and missing-file boundaries")
 
+  stage = "portal assets"
+  for (const [file, mime] of [
+    ["brand/site.webmanifest", "application/manifest+json"],
+    ["brand/favicon.svg", "image/svg+xml"],
+    ["brand/icon-192.png", "image/png"],
+    ["brand/icon-512.png", "image/png"],
+    ["brand/share.png", "image/png"],
+    ...["sky", "night-2"].flatMap((theme) =>
+      ["-768", "-1080", ""].map((suffix) => [
+        `portal/hero-portal-${theme}${suffix}.webp`,
+        "image/webp",
+      ]),
+    ),
+  ]) {
+    const response = await fetch(`${origin}/${file}`, { method: "HEAD" })
+    check(
+      response.ok && response.headers.get("content-type")?.includes(mime),
+      `Missing or mistyped Portal asset: ${file}`,
+    )
+    check(Number(response.headers.get("content-length")) > 0, `Empty Portal asset: ${file}`)
+  }
+  pass(
+    "Portal artwork, brand icons, install manifest and social card served with their media types",
+  )
+
   stage = "sessions and invitations"
   const owner = await guest()
   const editor = await guest()

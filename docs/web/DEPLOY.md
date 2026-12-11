@@ -6,7 +6,7 @@ M10 操作手册。需求见 [PLAN.md](./PLAN.md) §11；本次公网部署事�
 
 需要 Docker Engine + Compose v2.20 以上、可用磁盘、开放相应入口端口。Node 24 Debian 多阶段镜像支持 amd64 / arm64，原生 SQLite 在相同 ABI 的构建阶段安装。最终镜像只有生产依赖、打包后的 server、web dist、迁移和运维脚本，不包含 `.env`、测试、开发源码或编译器。
 
-**不要覆盖现有根 `.env`。** Compose 使用独立 `RA_*` 变量，避免它自动读到开发 `.env` 后误开启真实地图。部署配置单独放 `.env.compose`（Git 忽略），只允许管理员读取。服务端秘密只以运行环境传入；只有公开的四个 Vite 设置是构建参数。不要打印 `docker compose config`、`docker inspect` 的完整环境或把环境文件传入镜像。
+**不要覆盖现有根 `.env`。** Compose 使用独立 `RA_*` 变量，避免它自动读到开发 `.env` 后误开启真实地图。部署配置单独放 `.env.compose`（Git 忽略），只允许管理员读取。服务端秘密只以运行环境传入；构建只传四个公开的 Vite 设置及公开站点地址 `PUBLIC_ORIGIN`（用于静态分享图）。不要打印 `docker compose config`、`docker inspect` 的完整环境或把环境文件传入镜像。
 
 首次本地 mock 验收：
 
@@ -25,7 +25,7 @@ docker compose --env-file .env.compose up -d --build --wait
 | --- | --- |
 | `RA_SESSION_SECRET` | **必填**；安全随机 >=32 字符，长期保存。更换会使原访客会话失效 |
 | `RA_IMAGE` | `route-atlas:local`；建议每个发布用独立标签 |
-| `RA_PUBLIC_ORIGIN` | `http://localhost`；正式设 `https://你的域名`，用于分享、转移地址和 Cookie 策略 |
+| `RA_PUBLIC_ORIGIN` | `http://localhost`；正式设 `https://你的域名`，用于分享、转移地址和 Cookie 策略。构建时还生成品牌 OG 分享图的绝对 URL；更换域名后需重建镜像 |
 | `RA_CADDY_SITE_ADDRESS` | `http://localhost`；独立公网部署填域名（无 http 前缀）以启用自动 HTTPS；已有反代可填 `http://域名` |
 | `RA_BIND_ADDRESS` | `127.0.0.1`；Caddy 直接对公网服务时用 `0.0.0.0` |
 | `RA_HTTP_PORT` / `RA_HTTPS_PORT` | `80` / `443`；映射 Caddy，应用本身不映射宿主机端口 |

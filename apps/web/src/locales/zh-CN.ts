@@ -8,6 +8,15 @@
  * - 地点名称、地址、用户输入的内容不进语言文件。
  */
 export const zhCN = {
+  brand: {
+    kit: "品牌标识",
+    flat: "顶栏标识",
+    badges: "量化线场徽章",
+    emblem: "量化线条绘成的轨道与四角星",
+    scan: "移入扫描",
+    reveal: "透视原形",
+    back: "回到线场",
+  },
   common: {
     appName: "Route Atlas",
     /** 天的默认名称：中英文界面都用 "Day N" */
@@ -41,17 +50,15 @@ export const zhCN = {
   },
 
   home: {
-    title: "把想去的地方，排成顺路的一天",
-    /** 标题里带手绘下划线的词，必须是 title 的子串 */
-    titleHighlight: "顺路",
-    subtitle: "在地图上选点，一键排出最顺的顺序，和同伴一起改，出门时直接跳到导航。",
-    sampleCaption: "示例行程 · 2 天 · 5 个地方",
-    sampleDescription: "静态路线示意：Day 1 有 3 个地方，Day 2 有 2 个地方，不代表真实道路。",
-    features: {
-      collab: "多人实时协作",
-      days: "按天保存多条路线",
-      nav: "高德 / 百度 / 腾讯一键导航",
-    },
+    titleLine1: "每一次路线规划",
+    titleLine2: "都值得更加从容",
+    startRoute: "开启新路线",
+    workspace: "工作台",
+    navMyTrips: "我的行程",
+    navigation: "首页导航",
+    openMenu: "打开导航菜单",
+    signIn: "登录",
+    signInUnavailable: "账号登录暂未开放，无需登录即可规划行程。",
     myTrips: "我的行程",
     tripCount_one: "{{count}} 个行程",
     tripCount_other: "{{count}} 个行程",
@@ -77,7 +84,6 @@ export const zhCN = {
       delete: "删除",
       leave: "退出",
     },
-    footer: "© 2026 Route Atlas · 备案号待定",
   },
 
   trip: {
