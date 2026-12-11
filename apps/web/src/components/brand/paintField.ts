@@ -18,8 +18,16 @@ export function createFieldPainter(ctx: CanvasRenderingContext2D, preset: Preset
   const widths = PWM.map((p) => p.width * w)
   const sky = cells.filter((cell) => cell.orbit < 1).map((cell) => ({ ...cell, light: 0, star: 0 }))
   // The exact STAR_PATH cutout is punched out with destination-out below; keep surface bars
-  // at full luminance right up to the vector edge so the four needle tips never turn boxy.
+  // at full luminance right up to the vector edge so the four needle tips never turn boxy,
+  // then fill the star interior with the same subtle level-0 background hairlines as the sky.
   const surface = cells.filter((cell) => cell.orbit > 0).map((cell) => ({ ...cell, star: 0 }))
+  const aperture = cells
+    .filter(
+      (cell) =>
+        Math.abs(cell.x - MARK.center) <= MARK.star.radius + w &&
+        Math.abs(cell.y - MARK.center) <= MARK.star.radius + h,
+    )
+    .map((cell) => ({ ...cell, light: 0, star: 0 }))
   const orbit = new Path2D()
   orbit.ellipse(
     MARK.center,
@@ -57,6 +65,9 @@ export function createFieldPainter(ctx: CanvasRenderingContext2D, preset: Preset
     ctx.globalCompositeOperation = "destination-out"
     ctx.fillStyle = "#000"
     ctx.fill(star)
+    ctx.globalCompositeOperation = "source-over"
+    ctx.clip(star)
+    bars(aperture, scan, lens, pulse)
     ctx.restore()
   }
 }

@@ -39,16 +39,21 @@ export async function compareCenter(canvas: Locator, flatSvg: string) {
       stack.push(p - width, p + width)
     }
 
-    let hollowInside = 0
+    let hollowOrHairline = 0
+    let hairlineInside = 0
     let whiteInside = 0
+    let insideAlphaSum = 0
     let left = width
     let right = -1
     let top = height
     let bottom = -1
     for (const p of expected) {
       const i = p * 4
-      if (liveData[i + 3] <= 8) hollowInside++
-      if (Math.min(liveData[i], liveData[i + 1], liveData[i + 2], liveData[i + 3]) >= 248) {
+      const a = liveData[i + 3]
+      insideAlphaSum += a
+      if (a <= 96) hollowOrHairline++
+      if (a > 8 && a <= 180) hairlineInside++
+      if (Math.min(liveData[i], liveData[i + 1], liveData[i + 2], a) >= 248) {
         whiteInside++
       }
       const x = p % width
@@ -62,11 +67,15 @@ export async function compareCenter(canvas: Locator, flatSvg: string) {
     // Verify all four concave bays immediately outside STAR_PATH contain bright ice-blue bars
     // (proving the cutout keeps the four concave curves rather than punching a square/circle).
     const bayCounts = [0, 0, 0, 0] // NE, SE, SW, NW
+    let bayAlphaSum = 0
+    let bayPixels = 0
     for (let y = top; y <= bottom; y++) {
       for (let x = left; x <= right; x++) {
         const p = y * width + x
         if (expected.has(p)) continue
         const i = p * 4
+        bayAlphaSum += liveData[i + 3]
+        bayPixels++
         if (liveData[i + 3] < 80) continue
         const dx = x - cx
         const dy = y - cy
@@ -78,8 +87,11 @@ export async function compareCenter(canvas: Locator, flatSvg: string) {
 
     return {
       expected: expected.size,
-      hollowRatio: expected.size ? hollowInside / expected.size : 0,
+      apertureRatio: expected.size ? hollowOrHairline / expected.size : 0,
+      hairlineInside,
       whiteInside,
+      meanInsideAlpha: expected.size ? insideAlphaSum / expected.size : 0,
+      meanBayAlpha: bayPixels ? bayAlphaSum / bayPixels : 0,
       minBayBars: Math.min(...bayCounts),
       bayCounts,
     }

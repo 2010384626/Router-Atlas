@@ -42,9 +42,20 @@ for (const dpr of [1, 2]) {
           const actual = await compareCenter(canvas, svg)
           measurements.push({ preset, motion, ...actual })
           expect(actual.expected).toBeGreaterThan(8)
+          if (motion === "reduce") {
+            expect
+              .soft(actual.apertureRatio, `${preset} ${motion}: low-density hairline star interior`)
+              .toBeGreaterThanOrEqual(0.95)
+          }
           expect
-            .soft(actual.hollowRatio, `${preset} ${motion}: hollow star interior ratio`)
-            .toBeGreaterThanOrEqual(0.98)
+            .soft(actual.hairlineInside, `${preset} ${motion}: subtle hairlines inside star`)
+            .toBeGreaterThan(0)
+          expect
+            .soft(
+              actual.meanInsideAlpha,
+              `${preset} ${motion}: star interior dimmer than orbit bays`,
+            )
+            .toBeLessThan(actual.meanBayAlpha * 0.6)
           expect.soft(actual.whiteInside, `${preset} ${motion}: no solid white star fill`).toBe(0)
           expect
             .soft(

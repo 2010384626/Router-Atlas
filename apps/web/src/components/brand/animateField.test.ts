@@ -133,11 +133,12 @@ describe("the line-field painter", () => {
     const f = fixture(true)
     expect([f.canvas.width, f.canvas.height]).toEqual([300, 192])
     expect(f.ctx.setTransform).toHaveBeenCalledWith(3, 0, 0, 3, 54, 0)
-    // Boundary cells contribute on both sides of the vector orbit; the star is punched hollow.
+    // Boundary cells contribute on both sides of the vector orbit; the star is punched hollow
+    // and filled with subtle background hairlines clipped to STAR_PATH.
     expect(f.widths.length).toBeGreaterThanOrEqual(29 * 13)
     expect(f.ctx.fill).toHaveBeenCalledTimes(2)
     expect(f.fillOps).toEqual(["destination-out", "destination-out"])
-    expect(f.ctx.clip).toHaveBeenCalledOnce()
+    expect(f.ctx.clip).toHaveBeenCalledTimes(2)
     expect(f.ctx.clearRect).toHaveBeenCalledTimes(1)
     f.view(true)
     f.pointer("pointerdown")
