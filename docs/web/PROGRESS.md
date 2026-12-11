@@ -706,3 +706,38 @@
    - `DESIGN.md`：更新版本说明、§4.10（独立 `/auth` 页）、§7（中英双语认证页文案补全）、§9.1（`<QuantizedEmblem />` 规格）、§10（检查清单）与 §11.1（暂缓海报角标引用）。
    - `PLAN.md`：更新版本说明、§1.2、§4（`features/auth/` 与 `components/brand/`）、§10.1（新增 `/auth` 路由）、§10.4（新增 `auth` 文案分组）与 §11（修订 M11 与 M12 范围及验收条目）。
    - `PROGRESS.md`：记录本轮定稿修订；未触碰任何 `apps/` 或 `packages/` 源码。
+
+---
+
+## M11 · Portal 双主题响应式首页与双尺寸品牌体系（2026-12-11）
+
+**当前结论：M11 全部功能、品牌量化线场修复、静态资产与自动化验收通过；下一步为 M12（唯一用户名账号体系与独立 `/auth` 页），本轮未提前实施 M12。**
+
+**完成**
+
+- 代码提交：`d2c57cc feat: 完成 M11 Portal 双主题响应式首页与双尺寸品牌体系`。先通过完整检查、端到端、视觉基线与生产验证再提交，随后追加本段。
+- **Portal 满屏天幕双主题响应式首页**：接入白天（`hero-portal-sky`）与黑夜（`hero-portal-night-2`）两套三宽度 WebP 响应资产（`768` / `1080` / 原尺寸），通过 `<picture>` 与延展天空渐变 + 渐隐 `mask-image` 在桌面（`1440×900`）、平板（`768×1024`）与手机（`390×844`）三档视口保证探险机器人完整入画；移除副标题与三栏介绍，保留居中无逗号双行中英衬线主标题、纯白胶囊主 CTA、手机折叠抽屉导航及“我的行程”双主题网格。
+- **双尺寸品牌体系与量化线场 `<QuantizedEmblem />`**：
+  - 顶栏小尺寸扁平 SVG `<BrandMark />` 与大尺寸 Canvas `<QuantizedEmblem />` 共用 `apps/web/src/components/brand/geometry.ts` 的 64 单位 `-30°` 倾斜椭圆 + 居中四角星母版。
+  - `<QuantizedEmblem />` 支持 4 套网格预设（`poster` `51×21`、`88` `35×15`、`64` `29×13`、`44` `23×11`），具备 6 档离散 PWM 宽度量化、周期斜向扫光、`Hover to scan` 光学透镜、点击脉冲波及 `Reveal the source →` 水平帷幕对比；`prefers-reduced-motion: reduce`、离屏或后台标签页下正确停帧并恢复静态首帧。
+  - **四角星镂空修复**：`paintField.ts` 移除实心白星填充与钴蓝外扩缓冲遮罩，改用不透明 `destination-out` 精确扣空 `orbit` 重叠背景与 `STAR_PATH` 内部，同时提升 `lineField.ts` 轨道内部基础亮度（`0.78 + 0.22 * ...`），在完整保留四条内凹贝塞尔边与四个锐利尖端的前提下，使星形中心彻底镂空透出电光钴蓝渐变底（`FIELD_BACKGROUND`）。
+- **静态品牌资产、`/dev/kit` 展示与生产静态头**：离线脚本 `apps/web/scripts/generate-brand.tsx` 重新生成 `favicon.svg`（含 `<title>`）、`icon-192.png`、`icon-512.png` 与 `share.png`（1200×630，使用真实 Canvas 镂空四角星静态帧）；`/dev/kit` 新增 `BrandSection` 展示四规格线场与源图帷幕；`Dockerfile`、`docker-compose.yml`、`DEPLOY.md` 与 `scripts/verify-production.mjs` 补齐 `PUBLIC_ORIGIN` 静态分享图 URL 与 Portal/品牌资产媒体类型校验。
+
+**验证**
+
+- `npm run check` 通过：三 workspace 类型检查、Biome（365 文件零错误）、Vitest **66 文件 / 997 条单测**（含品牌几何、线场、动画与静态资产校验 11 条）、`test:backup`（7/7）、文案检查（180 源文件干净，中英 416 键对齐，13 个错误码齐全）。
+- `npm run e2e` 通过：**140 条通过**（1 条既有条件跳过），含新增 `m11-brand.spec.ts`（4/4，在 `1x` 与 `2x` DPR、`reduce` 与 `no-preference` + 悬停点击下，跨 `44`/`64`/`88`/`poster` 验证四角星内部镂空率 ≥ 98%、零纯白填充且四个内凹象限均有冰蓝线场勾勒）与 `m11-portal-navigation.spec.ts`。
+- `npm run e2e:visual` 通过：**22/22 全部通过**（已同步更新受 `<QuantizedEmblem />` 镂空星与 Portal 首页影响的基线并无 `--update-snapshots` 复跑通过，覆盖 12 组 Portal 三端明暗双语、4 组 M8 移动编辑器及 6 组 `/dev/kit` 快照）。
+- `npm run build` 通过：首页首屏 JS 体积 **190,260 / 200,000 gzip bytes (PASS)**，满足 ≤ 200 KB 预算。
+- `npm run verify:production` 通过：**13/13 阶段全部通过**（含第 3 阶段 Portal WebP 响应图、品牌图标、`site.webmanifest` 与 `share.png` 的实机静态托管与媒体类型验收）。
+
+**偏离与决定**
+
+- **量化线场四角星中心镂空**：按用户视觉评审要求，Canvas 线场中心不填纯白，而是通过不透明 `destination-out` 精确按 `STAR_PATH` 扣空，让底层钴蓝渐变 `FIELD_BACKGROUND` 透出；同时小尺寸扁平 SVG `<BrandMark />`、源图对比层与 Favicon/PWA 图标保持原纯白四角星母版不变。
+- **不透明 `destination-out` 防残影**：在 `paintField.ts` 两次 `destination-out` 扣空前显式设置不透明 `ctx.fillStyle = "#000"`，避免复用上一轮半透明冰蓝条色导致仅擦除部分 alpha 的残影问题；对应补充 `emblemContour.ts` 与 `animateField.test.ts` 严格断言。
+- 工作区既有未跟踪的腾讯文档资料、`docs/web/mockup/*` 样张以及提前准备的 `.env.example`（M13 公交预算行）均未混入本次 M11 提交；根目录 `.env` 未修改。
+
+**遗留问题**
+
+- 实体手机 / 平板真机视觉、高刷屏体感及公网正式域名容器重建（`verify:deployment` 与社交卡片实抓）尚未在真机/公网环境复验，当前结论基于 Chromium 自动化与本地生产包验收。
+- M12（唯一用户名账号体系与独立 `/auth` 页）、M13（四模态公交路线）、M14（腾讯地图自定义图层）按原顺序待实施。
