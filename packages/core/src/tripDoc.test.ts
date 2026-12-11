@@ -663,6 +663,18 @@ describe("updateDay", () => {
     expect(toSnapshot(doc).days[0]).toMatchObject({ title: "到达", date: null, lockEnd: false })
   })
 
+  it("persists transit as the day mode without changing the document schema", () => {
+    const { doc, d1 } = fixture()
+    updateDay(doc, d1, { mode: "transit" })
+    const peer = new Y.Doc()
+    Y.applyUpdate(peer, Y.encodeStateAsUpdate(doc))
+    expect(toSnapshot(peer).days[0].mode).toBe("transit")
+    expect(toSnapshot(peer).meta.schemaVersion).toBe(TRIP_SCHEMA_VERSION)
+    expect(peer.getMap("days").toJSON()[d1]).not.toHaveProperty("transitSteps")
+    peer.destroy()
+    doc.destroy()
+  })
+
   it("truncates the title to 60 code points", () => {
     const { doc, d1 } = fixture()
     // U+20000 是代理对
@@ -673,7 +685,7 @@ describe("updateDay", () => {
   it.each([
     ["an impossible date", { date: "2026-02-30" }],
     ["a malformed date", { date: "12/06/2026" }],
-    ["an unknown mode", { mode: "transit" }],
+    ["an unknown mode", { mode: "flight" }],
     ["a color above 7", { color: 8 }],
     ["a fractional color", { color: 1.5 }],
   ])("rejects %s without writing anything", (_, patch) => {

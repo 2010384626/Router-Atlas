@@ -24,10 +24,11 @@ describe("server environment", () => {
       GEO_DAILY_LIMIT_ROUTE_DRIVING: 200,
       GEO_DAILY_LIMIT_ROUTE_WALKING: 200,
       GEO_DAILY_LIMIT_ROUTE_BICYCLING: 200,
+      GEO_DAILY_LIMIT_ROUTE_TRANSIT: 200,
       GEO_ROUTE_QPS: 1,
       GEO_ROUTE_CONCURRENCY: 2,
     })
-    for (const mode of ["DRIVING", "WALKING", "BICYCLING"]) {
+    for (const mode of ["DRIVING", "WALKING", "BICYCLING", "TRANSIT"]) {
       const field = `GEO_DAILY_LIMIT_ROUTE_${mode}`
       expect(parseServerEnv({ ...base, [field]: "0" })).toMatchObject({ [field]: 0 })
       for (const value of ["-1", "0.5", "NaN"])

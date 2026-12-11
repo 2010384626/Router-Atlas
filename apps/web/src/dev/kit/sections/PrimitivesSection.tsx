@@ -1,9 +1,7 @@
-import { formatDistance, formatDuration } from "@route-atlas/core"
+import { formatDistance, formatDuration, TRAVEL_MODES, type TravelMode } from "@route-atlas/core"
 import {
   ArrowLeft,
-  Bike,
   CalendarDays,
-  Car,
   Check,
   ChevronRight,
   CircleCheck,
@@ -78,6 +76,7 @@ import { ThemeToggle } from "@/components/ui/theme-toggle"
 import { notify, ToastView } from "@/components/ui/toaster"
 import { Tooltip, tooltipStyles } from "@/components/ui/tooltip"
 import { demoTrip } from "@/dev/fixtures/demoTrip"
+import { MODE_ICONS } from "@/features/itinerary/types"
 import { useLang } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
@@ -87,8 +86,6 @@ import { cn } from "@/lib/utils"
  */
 
 const K = "devkit.primitivesKit" as const
-
-type TravelMode = "driving" | "walking" | "bicycling"
 
 /** 演示用的协作者：示例行程里的两位 + 几个拉丁字母的名字（用来看英文首字与"+N"） */
 const EXTRA_PEOPLE: AvatarGroupUser[] = [
@@ -248,26 +245,15 @@ function SelectionCard() {
   const [mode, setMode] = useState<TravelMode>("walking")
   const [mode2, setMode2] = useState<TravelMode>("driving")
   const [role, setRole] = useState<"edit" | "view">("edit")
-  const modeOptions = [
-    {
-      value: "driving",
-      icon: <Car aria-hidden="true" />,
-      ariaLabel: t("itinerary.mode.driving"),
-      testId: "kit-mode-driving",
-    },
-    {
-      value: "walking",
-      icon: <Footprints aria-hidden="true" />,
-      ariaLabel: t("itinerary.mode.walking"),
-      testId: "kit-mode-walking",
-    },
-    {
-      value: "bicycling",
-      icon: <Bike aria-hidden="true" />,
-      ariaLabel: t("itinerary.mode.bicycling"),
-      testId: "kit-mode-bicycling",
-    },
-  ] as const
+  const modeOptions = TRAVEL_MODES.map((value) => {
+    const Icon = MODE_ICONS[value]
+    return {
+      value,
+      icon: <Icon aria-hidden="true" />,
+      ariaLabel: t(`itinerary.mode.${value}`),
+      testId: `kit-mode-${value}`,
+    }
+  })
   return (
     <KitCard title={t(`${K}.selection`)} testId="kit-selection">
       <KitRow label={`${t("a11y.travelMode")} · 28`}>
@@ -276,7 +262,7 @@ function SelectionCard() {
           aria-label={t("a11y.travelMode")}
           value={mode}
           onValueChange={setMode}
-          options={[...modeOptions]}
+          options={modeOptions}
           data-testid="kit-seg-mode"
         />
         <SegmentedControl
@@ -305,11 +291,12 @@ function SelectionCard() {
           aria-label={t("a11y.travelMode")}
           value={mode2}
           onValueChange={setMode2}
-          options={modeOptions.map((option) => ({
-            ...option,
-            label: t(`itinerary.mode.${option.value}`),
-            ariaLabel: undefined,
-            testId: `${option.testId}-labeled`,
+          className="max-sm:[&_svg]:hidden"
+          options={modeOptions.map(({ value, icon, ariaLabel, testId }) => ({
+            value,
+            icon,
+            label: ariaLabel,
+            testId: `${testId}-labeled`,
           }))}
           data-testid="kit-seg-mode-labeled"
         />
@@ -435,6 +422,7 @@ function DayMenuItems({
   onModeChange: (mode: TravelMode) => void
 }) {
   const { t } = useTranslation()
+  const ModeIcon = MODE_ICONS[mode]
   return (
     <>
       <DropdownMenuItem icon={<Pencil />} data-testid="kit-menu-rename">
@@ -444,23 +432,19 @@ function DayMenuItems({
         {t("itinerary.dayMenu.setDate")}
       </DropdownMenuItem>
       <DropdownMenuSub>
-        <DropdownMenuSubTrigger icon={<Car />} data-testid="kit-menu-mode">
+        <DropdownMenuSubTrigger icon={<ModeIcon />} data-testid="kit-menu-mode">
           {t("itinerary.dayMenu.travelMode")}
         </DropdownMenuSubTrigger>
         <DropdownMenuSubContent>
-          <DropdownMenuRadioGroup
-            value={mode}
-            onValueChange={(value) => onModeChange(value as TravelMode)}
-          >
-            <DropdownMenuRadioItem value="driving" icon={<Car />}>
-              {t("itinerary.mode.driving")}
-            </DropdownMenuRadioItem>
-            <DropdownMenuRadioItem value="walking" icon={<Footprints />}>
-              {t("itinerary.mode.walking")}
-            </DropdownMenuRadioItem>
-            <DropdownMenuRadioItem value="bicycling" icon={<Bike />}>
-              {t("itinerary.mode.bicycling")}
-            </DropdownMenuRadioItem>
+          <DropdownMenuRadioGroup value={mode} onValueChange={onModeChange}>
+            {TRAVEL_MODES.map((value) => {
+              const Icon = MODE_ICONS[value]
+              return (
+                <DropdownMenuRadioItem key={value} value={value} icon={<Icon />}>
+                  {t(`itinerary.mode.${value}`)}
+                </DropdownMenuRadioItem>
+              )
+            })}
           </DropdownMenuRadioGroup>
         </DropdownMenuSubContent>
       </DropdownMenuSub>
@@ -493,7 +477,7 @@ function StaticMenu() {
         {item(<CalendarDays />, t("itinerary.dayMenu.setDate"))}
         <div data-highlighted="" className={dropdownMenuStyles.item}>
           <span data-slot="icon" className={dropdownMenuStyles.icon}>
-            <Car />
+            <Footprints />
           </span>
           <span className="flex-1">{t("itinerary.dayMenu.travelMode")}</span>
           <ChevronRight className="-me-1 size-4 shrink-0 text-ink-3" />
@@ -503,17 +487,20 @@ function StaticMenu() {
         {item(<Trash2 />, t("itinerary.dayMenu.delete"), dropdownMenuStyles.danger)}
       </div>
       <div className={cn(dropdownMenuStyles.popup, "w-fit md:mt-[72px]")}>
-        {(["driving", "walking", "bicycling"] as const).map((value) => (
-          <div key={value} className={dropdownMenuStyles.item}>
-            <span data-slot="icon" className={dropdownMenuStyles.icon}>
-              {value === "driving" ? <Car /> : value === "walking" ? <Footprints /> : <Bike />}
-            </span>
-            <span className="flex-1">{t(`itinerary.mode.${value}`)}</span>
-            <span className="ms-2 grid size-4 place-items-center text-brand-text">
-              {value === "walking" && <Check className="size-4" strokeWidth={2.5} />}
-            </span>
-          </div>
-        ))}
+        {TRAVEL_MODES.map((value) => {
+          const Icon = MODE_ICONS[value]
+          return (
+            <div key={value} className={dropdownMenuStyles.item}>
+              <span data-slot="icon" className={dropdownMenuStyles.icon}>
+                <Icon />
+              </span>
+              <span className="flex-1">{t(`itinerary.mode.${value}`)}</span>
+              <span className="ms-2 grid size-4 place-items-center text-brand-text">
+                {value === "walking" && <Check className="size-4" strokeWidth={2.5} />}
+              </span>
+            </div>
+          )
+        })}
       </div>
     </div>
   )

@@ -104,6 +104,25 @@ describe("navigation URI contracts (PLAN §9.1; official docs checked 2026-12-07
     expect(buildNavLinks(app, DEST, mode, OPTS)).toStrictEqual(expected)
   })
 
+  it("requests bus/transit in all three native handoffs, without inventing an origin coordinate", () => {
+    const amap = buildNavLinks("amap", DEST, "transit", OPTS)
+    expect(amap.web).toBe(
+      "https://uri.amap.com/navigation?to=104.053628,30.663519,%E5%AE%BD%E7%AA%84%E5%B7%B7%E5%AD%90&mode=bus&src=routeatlas&callnative=1",
+    )
+    const baidu = buildNavLinks("baidu", DEST, "transit", OPTS)
+    expect(baidu.scheme).toBe(
+      "baidumap://map/direction?origin=%E6%88%91%E7%9A%84%E4%BD%8D%E7%BD%AE&destination=30.663519,104.053628&mode=transit&coord_type=gcj02&src=webapp.routeatlas.web",
+    )
+    expect(baidu.web).toBe(buildNavLinks("baidu", DEST, "driving", OPTS).web)
+    const tencent = buildNavLinks("tencent", DEST, "transit", OPTS)
+    expect(tencent.scheme).toBe(
+      "qqmap://map/routeplan?type=bus&fromcoord=CurrentLocation&to=%E5%AE%BD%E7%AA%84%E5%B7%B7%E5%AD%90&tocoord=30.663519,104.053628&referer=test-browser-key",
+    )
+    expect(tencent.web).toBe(
+      "https://apis.map.qq.com/uri/v1/routeplan?type=bus&to=%E5%AE%BD%E7%AA%84%E5%B7%B7%E5%AD%90&tocoord=30.663519,104.053628&referer=test-browser-key",
+    )
+  })
+
   it("keeps six-decimal GCJ-02 values unchanged and confines coordinate order to each provider", () => {
     const dest = Object.freeze({ name: "Gate", lat: 30.654321, lng: 104.123456 })
     const amap = buildNavLinks("amap", dest, "driving", OPTS)
@@ -126,7 +145,12 @@ describe("navigation URI contracts (PLAN §9.1; official docs checked 2026-12-07
     for (const mode of TRAVEL_MODES) {
       const links = buildNavLinks(app, DEST, mode, OPTS)
       for (const url of [links.web, ...(links.scheme ? [links.scheme] : [])]) {
-        expect(url).not.toMatch(/[?&](?:from|origin|via|viaPoints|passes)=/)
+        expect(url).not.toMatch(/[?&](?:from|via|viaPoints|passes)=/)
+        if (url.startsWith("baidumap://map/direction?")) {
+          expect(parameter(url, "origin")).toBe("我的位置")
+        } else {
+          expect(url).not.toMatch(/[?&]origin=/)
+        }
         if (url.startsWith("qqmap:")) {
           expect(parameter(url, "fromcoord")).toBe("CurrentLocation")
         } else {
@@ -143,13 +167,14 @@ describe("navigation URI contracts (PLAN §9.1; official docs checked 2026-12-07
     expect(parameter(links.web, "src")).toBe("routeatlas")
   })
 
-  it("uses Baidu's documented destination marker on web and mobile for every mode", () => {
+  it("keeps Baidu's web pin fallback in every mode and existing native pins outside transit", () => {
     for (const mode of TRAVEL_MODES) {
       const links = buildNavLinks("baidu", DEST, mode, OPTS)
       expect(links.web).toMatch(/^https:\/\/api\.map\.baidu\.com\/marker\?/)
-      expect(links.scheme).toMatch(/^baidumap:\/\/map\/marker\?/)
       expect(parameter(links.web, "output")).toBe("html")
-      for (const url of [links.web, links.scheme ?? ""]) {
+      const pins = mode === "transit" ? [links.web] : [links.web, links.scheme ?? ""]
+      if (mode !== "transit") expect(links.scheme).toMatch(/^baidumap:\/\/map\/marker\?/)
+      for (const url of pins) {
         expect(url).not.toContain("direction")
         expect(url).not.toMatch(/[?&]mode=/)
         expect(parameter(url, "coord_type")).toBe("gcj02")

@@ -105,7 +105,7 @@ describe("geographic HTTP endpoints", () => {
 
   it("validates batch and leg bodies using the shared schemas", async () => {
     expect((await post("/geo/resolve-batch", { lines: Array(31).fill("x") })).status).toBe(400)
-    expect((await post("/route/legs", { mode: "transit", points: [A, B] })).status).toBe(400)
+    expect((await post("/route/legs", { mode: "flying", points: [A, B] })).status).toBe(400)
     expect((await post("/route/legs", { mode: "walking", points: [A] })).status).toBe(400)
     const batch = await post("/geo/resolve-batch", { lines: ["x".repeat(100)] })
     expect(ResolveBatchResponseSchema.parse(await batch.json())[0].line).toHaveLength(60)

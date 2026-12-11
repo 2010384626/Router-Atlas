@@ -11,6 +11,7 @@ const options: MapSpecOptions = {
   focusedDayId: null,
   dragPreview: null,
   tone: (color) => ({ fill: `fill-${color}`, on: "on", edge: "edge" }),
+  transitPalette: { land: "#f3f5f9", walk: "#474d66" },
   dayLabel: (n) => `Day ${n}`,
 }
 

@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next"
 import { Button } from "@/components/ui/button"
 import { createDemoActions, demoSnapshot } from "@/dev/fixtures/demoSnapshot"
 import { demoTrip } from "@/dev/fixtures/demoTrip"
+import { sampleDirectWalk, sampleTransitLeg } from "@/dev/fixtures/sampleTransit"
 import { DayBadge } from "@/features/itinerary/DayBadge"
 import { DaySection } from "@/features/itinerary/DaySection"
 import { DragPlaceholder, InsertionLine } from "@/features/itinerary/DragVisuals"
@@ -167,6 +168,15 @@ export function ItinerarySection() {
               <StopCard stop={stopAt(allStops, 7)} index={4} color={3} />
               <LegConnector mode="bicycling" />
               <StopCard stop={stopAt(allStops, 8)} index={5} color={3} />
+            </div>
+          </KitCell>
+          <KitCell label={t("route.transit")} testId="kit-transit-legs">
+            <div data-day={3}>
+              <StopCard stop={stopAt(d1, 0)} index={1} color={3} mode="transit" />
+              <LegConnector mode="transit" leg={sampleTransitLeg} />
+              <StopCard stop={stopAt(d1, 3)} index={2} color={3} mode="transit" />
+              <LegConnector mode="transit" leg={sampleDirectWalk} />
+              <StopCard stop={stopAt(d1, 2)} index={3} color={3} mode="transit" />
             </div>
           </KitCell>
           <KitCell label={t("devkit.itineraryKit.numberRoll")} testId="kit-number-roll">

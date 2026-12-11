@@ -24,6 +24,33 @@ describe("browser path cache budget", () => {
     expect(client.getQueryData(["trips"])).toEqual(["unrelated"])
   })
 
+  it("counts UTF-8 bytes for transit station and line names", () => {
+    const leg = response([pointA, pointB]).legs[0]
+    const entry = {
+      leg: {
+        ...leg,
+        transitSteps: [
+          {
+            kind: "ride",
+            title: "地铁二号线",
+            vehicle: "SUBWAY",
+            distanceM: leg.distanceM,
+            durationS: leg.durationS,
+            path: leg.path,
+          },
+        ],
+      },
+    }
+    const key = pathKey("transit", pointA, pointB)
+    client.setQueryData(key, entry)
+    const size = new TextEncoder().encode(JSON.stringify(entry)).byteLength
+    expect(prunePathCache(client, undefined, { entries: 1, bytes: size })).toEqual({
+      entries: 1,
+      bytes: size,
+    })
+    expect(prunePathCache(client, undefined, { entries: 1, bytes: size - 1 }).entries).toBe(0)
+  })
+
   it("keeps the newest refreshed history when no day is active", () => {
     client.setQueryData(
       pathKey("driving", pointA, pointB),

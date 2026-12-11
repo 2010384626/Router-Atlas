@@ -3,7 +3,7 @@
  * 不走语言文件；本目录被文案检查排除（PLAN.md §10.4）。坐标为 GCJ-02 的近似值。
  */
 
-export type DemoTravelMode = "driving" | "walking" | "bicycling"
+import type { TravelMode } from "@route-atlas/core"
 
 export interface DemoStop {
   id: string
@@ -30,7 +30,7 @@ export interface DemoDay {
   title?: string
   /** YYYY-MM-DD */
   date?: string
-  mode: DemoTravelMode
+  mode: TravelMode
   lockStart?: boolean
   lockEnd?: boolean
   collapsed?: boolean

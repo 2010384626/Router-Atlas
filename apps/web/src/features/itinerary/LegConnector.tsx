@@ -1,11 +1,11 @@
-import type { PathLeg, TravelMode } from "@route-atlas/core"
-import { formatLegSummary } from "@route-atlas/core"
+import { formatLegSummary, type PathLeg, type TravelMode } from "@route-atlas/core"
 import { memo } from "react"
 import { useTranslation } from "react-i18next"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useLang } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { DotLine, leadClasses } from "./layout"
+import { TransitDetails } from "./TransitDetails"
 import { type LegView, MODE_ICONS } from "./types"
 
 export interface LegConnectorProps {
@@ -28,7 +28,7 @@ export interface LegConnectorProps {
 }
 
 /**
- * 路段连接（DESIGN.md §4.4）：高 24px。左侧与序号圆心对齐的 2px 点线（该天填充色 45%），
+ * 路段连接（DESIGN.md §4.4）：至少 24px，线路与站名可换行。左侧与序号圆心对齐的 2px 点线（该天填充色 45%），
  * 有数据时文字 caption、--ink-3，左对齐于名称，前面是 12px 的出行方式图标；估算值前加"≈"；加载中是 56px 骨架条。
  * 放在 data-day 作用域内（DaySection 已提供）。
  */
@@ -51,9 +51,16 @@ export const LegConnector = memo(function LegConnector({
   const showInfo = loading || leg !== undefined
   const pathLeg = leg && "geometrySource" in leg ? leg : undefined
   const estimate =
-    stale || (pathLeg ? pathLeg.source === "estimate" : (leg as LegView | undefined)?.estimate)
+    stale || pathLeg?.source === "estimate" || Boolean(leg && "estimate" in leg && leg.estimate)
   const schematic = pathLeg?.geometrySource === "unavailable"
-  const label = stale ? t("route.cached") : schematic ? t("route.schematicShort") : null
+  const transitSteps = mode === "transit" && !schematic ? pathLeg?.transitSteps : undefined
+  const label = [
+    stale && t("route.cached"),
+    schematic && t("route.schematicShort"),
+    mode === "transit" && pathLeg?.geometrySource === "mock" && t("route.mock"),
+  ]
+    .filter(Boolean)
+    .join(" · ")
   return (
     <div
       data-testid="leg-connector"
@@ -64,7 +71,7 @@ export const LegConnector = memo(function LegConnector({
       data-geometry={pathLeg?.geometrySource}
       data-empty={!showInfo || undefined}
       className={cn(
-        "relative z-1 flex min-h-6 flex-wrap items-center gap-1 text-caption text-ink-3",
+        "relative z-1 flex min-h-6 min-w-0 flex-wrap items-center gap-1 text-caption text-ink-3",
         lead.text,
         className,
       )}
@@ -88,6 +95,7 @@ export const LegConnector = memo(function LegConnector({
             <span>{formatLegSummary(lang, { ...leg, estimate })}</span>
           )}
           {label && <span className="rounded-full bg-surface-sunken px-2 text-ink-2">{label}</span>}
+          {transitSteps && <TransitDetails steps={transitSteps} estimate={estimate} />}
         </>
       )}
     </div>

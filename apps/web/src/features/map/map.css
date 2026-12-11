@@ -29,8 +29,21 @@
 }
 .ra-map-routes path {
   fill: none;
-  stroke-linecap: round;
   stroke-linejoin: round;
+}
+.ra-transit-node {
+  position: absolute;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  border: 2px solid;
+  border-radius: var(--r-full);
+  background-color: var(--on-brand);
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+.ra-transit-node[data-dimmed="true"] {
+  opacity: 0.3;
 }
 .ra-marker {
   position: absolute;

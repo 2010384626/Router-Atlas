@@ -1,4 +1,4 @@
-import type { LatLng, Place, Region, TravelMode } from "@route-atlas/core"
+import type { LatLng, Place, Region, TransitStep, TravelMode } from "@route-atlas/core"
 import { ApiError } from "../lib/errors"
 
 export interface Cell {
@@ -8,6 +8,8 @@ export interface Cell {
 
 export interface RouteResult extends Cell {
   path: LatLng[]
+  /** Transit steps are independent paths; the flat path is for bounds, not drawing. */
+  transitSteps?: TransitStep[]
 }
 
 export interface RouteOptions {

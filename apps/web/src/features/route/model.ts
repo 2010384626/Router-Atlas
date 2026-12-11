@@ -7,7 +7,8 @@ export const PATH_POLICY = "v1:recommended"
 export const PATH_DEBOUNCE_MS = 400
 export const PATH_TIMEOUT_MS = 65_000
 export const PATH_BACKOFF_MS = 60_000
-export const pathTtl = (mode: TravelMode) => (mode === "driving" ? 15 * 60_000 : 24 * 60 * 60_000)
+export const pathTtl = (mode: TravelMode) =>
+  mode === "driving" || mode === "transit" ? 15 * 60_000 : 24 * 60 * 60_000
 export const coordinateKey = (p: LatLng) => `${p.lat.toFixed(6)},${p.lng.toFixed(6)}`
 export const pathKey = (mode: TravelMode, from: LatLng, to: LatLng) =>
   ["route-path", mode, PATH_POLICY, `${coordinateKey(from)}:${coordinateKey(to)}`] as const

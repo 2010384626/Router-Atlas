@@ -6,7 +6,6 @@ import {
   type OptimizeBody,
   type OptimizeResponse,
   type PathLeg,
-  PathLegSchema,
   type Place,
   type Region,
   type ResolveBatchResponse,
@@ -17,7 +16,6 @@ import { estimateLeg } from "@route-atlas/core/geo"
 import type { ServerDatabase } from "../db/client"
 import type { ServerEnv } from "../env"
 import {
-  type AvailablePathLeg,
   coordinateKey,
   GEO_TTL,
   GeoCache,
@@ -41,6 +39,15 @@ import {
 import { GeoQuota, shanghaiDay } from "./quota"
 import { abortable, sharedRouteScheduler } from "./scheduler"
 import { TencentGeoProvider, type TencentOptions } from "./tencent"
+
+function estimatedLeg(mode: TravelMode, from: LatLng, to: LatLng): Leg {
+  const cell = estimateLeg(mode, from, to)
+  return {
+    distanceM: Math.round(cell.distanceM),
+    durationS: Math.round(cell.durationS),
+    source: "estimate",
+  }
+}
 
 export class GeoService {
   private readonly pending = new Map<string, Promise<unknown>>()
@@ -90,12 +97,17 @@ export class GeoService {
     for (let index = 1; index < points.length; index++) {
       const from = points[index - 1]
       const to = points[index]
-      const key = legKey(mode, from, to)
       const path = this.cache.getPath(pathKey(mode, from, to))
       if (path) {
         legs.push({ distanceM: path.distanceM, durationS: path.durationS, source: path.source })
         continue
       }
+      if (mode === "transit") {
+        // No transit matrix: summary requests must not start a direction request either.
+        legs.push(estimatedLeg(mode, from, to))
+        continue
+      }
+      const key = legKey(mode, from, to)
       const cached = this.cache.getLeg(key)
       if (cached) {
         legs.push({ ...cached, source: this.provider.kind === "tencent" ? "road" : "estimate" })
@@ -118,13 +130,8 @@ export class GeoService {
           upstreamUnavailable = true
         }
       }
-      const cell = estimateLeg(mode, from, to)
       // Never cache fallback estimates as road distances.
-      legs.push({
-        distanceM: Math.round(cell.distanceM),
-        durationS: Math.round(cell.durationS),
-        source: "estimate",
-      })
+      legs.push(estimatedLeg(mode, from, to))
     }
     return legs
   }
@@ -201,7 +208,7 @@ export class GeoService {
           )
           sharedSignal.throwIfAborted()
           const fetchedAt = this.now()
-          const parsed = PathLegSchema.safeParse({
+          const leg = this.cache.setPath(key, {
             ...result,
             path: result.path.map(roundPoint),
             ...(this.provider.kind === "tencent"
@@ -210,12 +217,10 @@ export class GeoService {
             fetchedAt,
             expiresAt: fetchedAt + routeTtl(mode),
           })
-          if (!parsed.success || parsed.data.geometrySource === "unavailable") {
+          if (!leg) {
             console.warn("[geo] Invalid route result; segment unavailable")
             throw new UpstreamError()
           }
-          const leg: AvailablePathLeg = parsed.data
-          this.cache.setPath(key, leg)
           return leg
         },
         signal,
@@ -248,59 +253,59 @@ export class GeoService {
     to: LatLng,
     reason: "quota" | "no_route" | "upstream",
   ): PathLeg {
-    const cached = this.cache.getLeg(legKey(mode, from, to))
-    const cell = cached ?? estimateLeg(mode, from, to)
+    const cached = mode === "transit" ? undefined : this.cache.getLeg(legKey(mode, from, to))
     return {
       geometrySource: "unavailable",
       path: null,
-      distanceM: Math.round(cell.distanceM),
-      durationS: Math.round(cell.durationS),
-      source: cached && this.provider.kind === "tencent" ? "road" : "estimate",
+      ...(cached
+        ? { ...cached, source: this.provider.kind === "tencent" ? "road" : "estimate" }
+        : estimatedLeg(mode, from, to)),
       reason,
+    }
+  }
+
+  private async fullMatrix(mode: TravelMode, points: LatLng[]): Promise<Cell[][] | undefined> {
+    // Transit has no distance matrix; never mix cached direction totals with estimated pairs.
+    if (mode === "transit" || points.length > LIMITS.optimizeRoadMax) return undefined
+    const cached = points.map((from) =>
+      points.map((to) => this.cache.getLeg(legKey(mode, from, to))),
+    )
+    if (cached.every((row) => row.every((cell) => cell && validCell(cell))))
+      return cached as Cell[][]
+    const key = `matrix:${mode}:${points.map((point) => coordinateKey(point)).join(";")}`
+    try {
+      return await this.singleFlight(key, async () => {
+        // A partial cache is not a partial matrix request: one complete n*n call.
+        const loaded = await this.provider.matrix(mode, points, points)
+        if (
+          !Array.isArray(loaded) ||
+          loaded.length !== points.length ||
+          loaded.some(
+            (row) =>
+              !Array.isArray(row) ||
+              row.length !== points.length ||
+              row.some((cell) => !validCell(cell)),
+          )
+        )
+          throw new UpstreamError()
+        for (let i = 0; i < points.length; i++) {
+          for (let j = 0; j < points.length; j++)
+            this.cache.setLeg(legKey(mode, points[i], points[j]), loaded[i][j])
+        }
+        return loaded
+      })
+    } catch (error) {
+      if (!(error instanceof UpstreamError || error instanceof QuotaExceeded)) throw error
+      return undefined
     }
   }
 
   async optimize(input: OptimizeBody): Promise<OptimizeResponse> {
     const { mode, lockStart, lockEnd } = input
     const points = input.points.map(roundPoint)
-    let source: OptimizeResponse["source"] = this.provider.kind === "tencent" ? "road" : "estimate"
-    let matrix: Cell[][]
-    try {
-      if (points.length > LIMITS.optimizeRoadMax) throw new UpstreamError()
-      const cached = points.map((from) =>
-        points.map((to) => this.cache.getLeg(legKey(mode, from, to))),
-      )
-      if (cached.every((row) => row.every((cell) => cell && validCell(cell)))) {
-        matrix = cached as Cell[][]
-      } else {
-        const key = `matrix:${mode}:${points.map((point) => coordinateKey(point)).join(";")}`
-        matrix = await this.singleFlight(key, async () => {
-          // A partial cache is not a partial matrix request: one complete n*n call.
-          const loaded = await this.provider.matrix(mode, points, points)
-          if (
-            !Array.isArray(loaded) ||
-            loaded.length !== points.length ||
-            loaded.some(
-              (row) =>
-                !Array.isArray(row) ||
-                row.length !== points.length ||
-                row.some((cell) => !validCell(cell)),
-            )
-          ) {
-            throw new UpstreamError()
-          }
-          for (let i = 0; i < points.length; i++) {
-            for (let j = 0; j < points.length; j++)
-              this.cache.setLeg(legKey(mode, points[i], points[j]), loaded[i][j])
-          }
-          return loaded
-        })
-      }
-    } catch (error) {
-      if (!(error instanceof UpstreamError || error instanceof QuotaExceeded)) throw error
-      source = "estimate"
-      matrix = points.map((from) => points.map((to) => estimateLeg(mode, from, to)))
-    }
+    const planned = await this.fullMatrix(mode, points)
+    const source = planned && this.provider.kind === "tencent" ? "road" : "estimate"
+    const matrix = planned ?? points.map((from) => points.map((to) => estimateLeg(mode, from, to)))
     const { order } = solveOrder({
       n: points.length,
       cost: matrix.map((row) => row.map((cell) => cell.durationS)),
@@ -360,6 +365,7 @@ export function createGeoService(
       "route:driving": env.GEO_DAILY_LIMIT_ROUTE_DRIVING,
       "route:walking": env.GEO_DAILY_LIMIT_ROUTE_WALKING,
       "route:bicycling": env.GEO_DAILY_LIMIT_ROUTE_BICYCLING,
+      "route:transit": env.GEO_DAILY_LIMIT_ROUTE_TRANSIT,
     },
     overrides.now,
   )

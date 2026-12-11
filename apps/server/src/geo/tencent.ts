@@ -2,7 +2,6 @@ import { createHash } from "node:crypto"
 import { setTimeout } from "node:timers/promises"
 import type { LatLng, Place, Region, TravelMode } from "@route-atlas/core"
 import { z } from "zod"
-import { decodeTencentPolyline } from "./polyline"
 import {
   type Cell,
   type GeoProvider,
@@ -16,17 +15,13 @@ import {
 } from "./provider"
 import type { GeoQuota, QuotaService } from "./quota"
 import { abortable, type RouteScheduler, sharedRouteScheduler } from "./scheduler"
+import { recommendedDirection } from "./tencentDirections"
 
 export const ROUTE_UPSTREAM_BYTES = 2 * 1024 * 1024
 export const ROUTE_ATTEMPT_TIMEOUT = 8_000
 // Official status table, checked 2026-12-07: too close/far, cannot snap, or no route.
 const NO_ROUTE_STATUSES = new Set([326, 333, 373, 377, 378, 384])
 const Direction = z.object({ result: z.object({ routes: z.array(z.unknown()) }) })
-const Route = z.object({
-  distance: z.number().nonnegative(),
-  duration: z.number().nonnegative(),
-  polyline: z.unknown(),
-})
 
 const Coordinate = z.union([z.number(), z.string().regex(/^-?\d+(\.\d+)?$/)]).transform(Number)
 const Location = z.object({
@@ -204,6 +199,8 @@ export class TencentGeoProvider implements GeoProvider {
   }
 
   async matrix(mode: TravelMode, from: LatLng[], to: LatLng[]): Promise<Cell[][]> {
+    // There is no transit matrix product. Refuse even a direct call before charging or fetching.
+    if (mode === "transit") throw new UpstreamError()
     if (!from.length || !to.length) return from.map(() => [])
     // This product only needs at most 25x25; keep the documented multi-origin bounds.
     if (from.length > 50 || to.length > 50 || from.length * to.length > 625) {
@@ -248,24 +245,13 @@ export class TencentGeoProvider implements GeoProvider {
     }
     if (mode === "driving")
       Object.assign(parameters, { policy: "LEAST_TIME", get_mp: "0", get_speed: "0", no_step: "1" })
+    if (mode === "transit")
+      Object.assign(parameters, { policy: "LEAST_TIME", added_fields: "line_color" })
     const { result } = parse(
       Direction,
       await this.request(`/ws/direction/v1/${mode}/`, parameters, `route:${mode}`, 1, opts.signal),
     )
-    if (!result.routes.length) throw new NoRoute()
-    for (const candidate of result.routes) {
-      const route = Route.safeParse(candidate)
-      if (!route.success) continue
-      try {
-        const path = decodeTencentPolyline(route.data.polyline)
-        const durationS = route.data.duration * 60
-        if (!Number.isFinite(durationS)) continue
-        return { path, distanceM: route.data.distance, durationS }
-      } catch (error) {
-        if (!(error instanceof UpstreamError)) throw error
-      }
-    }
-    throw new UpstreamError()
+    return recommendedDirection(mode, result.routes)
   }
 
   async regions(q: string): Promise<Region[]> {

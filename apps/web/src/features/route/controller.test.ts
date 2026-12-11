@@ -292,6 +292,41 @@ describe("day route controller", () => {
     expect(transport).not.toHaveBeenCalled()
   })
 
+  it.each([
+    { transitSteps: undefined },
+    { transitSteps: [{ kind: "walk", path: [], distanceM: 23, durationS: 45 }] },
+  ])(
+    "falls back only for a transit pair missing usable step geometry (%j)",
+    async ({ transitSteps }) => {
+      const { controller } = setup(async (_mode, points) => {
+        const [first, second] = response(points).legs
+        return {
+          legs: [
+            { ...first, transitSteps },
+            {
+              ...second,
+              transitSteps: [
+                {
+                  kind: "walk",
+                  distanceM: second.distanceM,
+                  durationS: second.durationS,
+                  path: second.path,
+                },
+              ],
+            },
+          ],
+        }
+      })
+      const snapshot = trip([day("one", [pointA, pointB, pointC], "transit")])
+      controller.update("trip", snapshot, idleUi, true)
+      await settle()
+      const current = controller.read("trip", snapshot, idleUi, true).current
+      expect(current?.status).toBe("partial")
+      expect(current?.legs.map(({ leg }) => leg.geometrySource)).toEqual(["unavailable", "road"])
+      expect(current?.total.estimate).toBe(true)
+    },
+  )
+
   it("validates the entire response before storing any legs", async () => {
     const { controller } = setup(async (_mode, points) => ({
       legs: response(points).legs.slice(0, 1),

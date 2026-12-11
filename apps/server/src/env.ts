@@ -48,6 +48,7 @@ const EnvSchema = z
     GEO_DAILY_LIMIT_ROUTE_DRIVING: z.coerce.number().int().nonnegative().default(200),
     GEO_DAILY_LIMIT_ROUTE_WALKING: z.coerce.number().int().nonnegative().default(200),
     GEO_DAILY_LIMIT_ROUTE_BICYCLING: z.coerce.number().int().nonnegative().default(200),
+    GEO_DAILY_LIMIT_ROUTE_TRANSIT: z.coerce.number().int().nonnegative().default(200),
     GEO_ROUTE_QPS: z.coerce.number().positive().max(1000).default(1),
     GEO_ROUTE_CONCURRENCY: z.coerce.number().int().min(1).max(100).default(2),
   })

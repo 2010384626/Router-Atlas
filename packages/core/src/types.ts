@@ -8,9 +8,8 @@ export interface LatLng {
   lng: number
 }
 
-export type TravelMode = "driving" | "walking" | "bicycling"
-
-export const TRAVEL_MODES: readonly TravelMode[] = ["driving", "walking", "bicycling"]
+export const TRAVEL_MODES = ["driving", "walking", "bicycling", "transit"] as const
+export type TravelMode = (typeof TRAVEL_MODES)[number]
 
 /** 候选池（"待安排"）在文档里的 dayId 字面量 */
 export const POOL = "pool"

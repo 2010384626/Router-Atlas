@@ -23,10 +23,13 @@ export function RouteStatus({
   if (!route || route.status === "empty") return null
   const warning =
     route.stale || route.offline || route.status === "schematic" || route.status === "partial"
-  const title =
+  const isTransit = route.mode === "transit"
+  const titleKey =
     compact && (route.status === "partial" || route.status === "schematic")
-      ? t("route.schematicShort")
-      : t(`route.${route.status}`)
+      ? "schematicShort"
+      : isTransit && route.status === "road"
+        ? "transit"
+        : route.status
   const details = [
     route.offline ? t("route.offline") : null,
     route.reasons.includes("quota") ? t("route.quota") : null,
@@ -35,7 +38,9 @@ export function RouteStatus({
     route.stale && route.status !== "stale" ? t("route.stale") : null,
     route.hasMock && route.status !== "mock" ? t("route.mock") : null,
     route.hasRoad ? t("route.planningHint") : null,
-    route.hasConnectors ? t("route.connectorHint") : null,
+    route.hasConnectors
+      ? t(isTransit ? "route.transitConnectorHint" : "route.connectorHint")
+      : null,
   ]
     .filter(Boolean)
     .join(" ")
@@ -59,7 +64,7 @@ export function RouteStatus({
           <AlertTriangle aria-hidden="true" className="mt-0.5 size-3 shrink-0 text-warning" />
         )}
         <span>
-          {title}
+          {t(`route.${titleKey}`)}
           {!compact && details ? <span className="block">{details}</span> : null}
         </span>
       </div>

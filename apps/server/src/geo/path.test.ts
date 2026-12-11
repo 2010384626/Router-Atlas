@@ -15,7 +15,7 @@ import {
   ROUTE_MEMORY_BYTES,
   routeTtl,
 } from "./cache"
-import { A, B, C, D, routeResponse } from "./fixtures/routes"
+import { A, B, C, D, routeResponse, transitPlan } from "./fixtures/routes"
 import { createMockGeoProvider, mockRoute } from "./mock"
 import type { GeoProvider, RouteResult } from "./provider"
 import { RouteScheduler } from "./scheduler"
@@ -124,7 +124,7 @@ describe("M6 paths with temporary SQLite", () => {
     ).toBeUndefined()
   })
 
-  it.each(["driving", "walking", "bicycling"] as const)(
+  it.each(["driving", "walking", "bicycling", "transit"] as const)(
     "expires %s geometry and numbers atomically at TTL, including after recreation",
     async (mode) => {
       const { service, route } = setup()
@@ -281,6 +281,31 @@ describe("M6 paths with temporary SQLite", () => {
     expect(fetch).toHaveBeenCalledTimes(3)
   })
 
+  it("a transit 121 counts only the actual attempt, persists the block, and leaves other modes usable", async () => {
+    const { service, fetch, env } = tencent()
+    fetch.mockImplementationOnce(async () => Response.json({ status: 121 }))
+    expect(await service.path("transit", [A, B])).toMatchObject([
+      { reason: "quota", source: "estimate" },
+    ])
+    const restarted = createGeoService(database, env, {
+      fetch,
+      now: () => now,
+      routeScheduler: new RouteScheduler(1000, 1),
+    })
+    expect(await restarted.path("transit", [C, A])).toMatchObject([{ reason: "quota" }])
+    expect(fetch).toHaveBeenCalledOnce()
+    expect(
+      database.db.select().from(apiUsage).where(eq(apiUsage.service, "route:transit")).get()?.count,
+    ).toBe(1)
+    expect(await restarted.path("walking", [A, B])).toMatchObject([{ geometrySource: "road" }])
+    now += 24 * 60 * 60 * 1000
+    fetch.mockImplementationOnce(async () =>
+      Response.json({ status: 0, result: { routes: [transitPlan] } }),
+    )
+    expect(await restarted.path("transit", [C, A])).toMatchObject([{ geometrySource: "road" }])
+    expect(fetch).toHaveBeenCalledTimes(3)
+  })
+
   it("121 halts queued requests of that mode, persists the circuit breaker, and resets next Shanghai day", async () => {
     vi.useFakeTimers()
     const { service, fetch, env } = tencent()
@@ -389,27 +414,34 @@ describe("M6 paths with temporary SQLite", () => {
     expect(matrix).not.toHaveBeenCalled()
   })
 
-  it("keeps the complete response below four MiB without dropping/truncating segments", async () => {
-    const { service, route } = setup()
-    const large = Array.from({ length: 50_000 }, (_, i) => ({
-      lat: Number((30 + i / 1e6).toFixed(6)),
-      lng: 104.123456,
-    }))
-    route.mockResolvedValue({ path: large, distanceM: 1234, durationS: 300 })
-    const legs = await service.path("walking", [A, B, C, D])
-    expect(legs).toHaveLength(3)
-    expect(successes(legs).length).toBeGreaterThan(0)
-    expect(successes(legs).length).toBeLessThan(3)
-    expect(successes(legs).every((leg) => leg.path.length === 50_000)).toBe(true)
-    expect(Buffer.byteLength(JSON.stringify({ legs }))).toBeLessThanOrEqual(
-      API_LIMITS.pathResponseBytesMax,
-    )
-    expect(
-      legs
-        .filter((leg) => leg.geometrySource === "unavailable")
-        .every((leg) => leg.reason === "upstream"),
-    ).toBe(true)
-  })
+  it.each(["walking", "transit"] as const)(
+    "keeps the complete %s response below four MiB without dropping/truncating segments",
+    async (mode) => {
+      const { service, route } = setup()
+      const large = Array.from({ length: 50_000 }, (_, i) => ({
+        lat: Number((30 + i / 1e6).toFixed(6)),
+        lng: 104.123456,
+      }))
+      const geometry = { path: large, distanceM: 1234, durationS: 300 }
+      route.mockResolvedValue({
+        ...geometry,
+        ...(mode === "transit" && { transitSteps: [{ kind: "walk", ...geometry }] }),
+      })
+      const legs = await service.path(mode, [A, B, C, D])
+      expect(legs).toHaveLength(3)
+      expect(successes(legs).length).toBeGreaterThan(0)
+      expect(successes(legs).length).toBeLessThan(3)
+      expect(successes(legs).every((leg) => leg.path.length === 50_000)).toBe(true)
+      expect(Buffer.byteLength(JSON.stringify({ legs }))).toBeLessThanOrEqual(
+        API_LIMITS.pathResponseBytesMax,
+      )
+      expect(
+        legs
+          .filter((leg) => leg.geometrySource === "unavailable")
+          .every((leg) => leg.reason === "upstream"),
+      ).toBe(true)
+    },
+  )
 })
 
 describe("route cache bounds and version migration", () => {
@@ -431,6 +463,45 @@ describe("route cache bounds and version migration", () => {
     now += routeTtl("walking")
     expect(cache.getPath(key)).toBeUndefined()
     expect(restarted.getPath(key)).toBeUndefined()
+  })
+
+  it("keeps transit steps and camera geometry immutable for concurrent callers, memory and SQLite", async () => {
+    const { service, route, cache } = setup(createMockGeoProvider({ delayMs: 5 }))
+    const key = pathKey("transit", A, B)
+    const [a, b] = await Promise.all([
+      service.path("transit", [A, B]),
+      service.path("transit", [A, B]),
+    ])
+    const fresh = successes(a)[0]
+    expect(route).toHaveBeenCalledOnce()
+    expect(b[0]).toBe(fresh)
+    expect(cache.getPath(key)).toBe(fresh)
+    expect(fresh.expiresAt - fresh.fetchedAt).toBe(15 * 60_000)
+    const cold = new GeoCache(database, "mock", () => now)
+    const persisted = cold.getPath(key)
+    expect(persisted).toEqual(fresh)
+    expect(cold.getPath(key)).toBe(persisted)
+    for (const leg of [fresh, persisted]) {
+      expect(leg?.transitSteps?.map((s) => s.kind)).toEqual(["walk", "ride", "walk"])
+      expect(leg?.path).toEqual(leg?.transitSteps?.flatMap((step) => step.path))
+      expect(Object.isFrozen(leg?.transitSteps)).toBe(true)
+      expect(
+        leg?.transitSteps?.every(
+          (step) =>
+            Object.isFrozen(step) && Object.isFrozen(step.path) && step.path.every(Object.isFrozen),
+        ),
+      ).toBe(true)
+    }
+    // A corrupt/legacy flat-only row must not turn into a solid transit line after restart.
+    for (const invalid of [
+      { ...fresh, transitSteps: undefined },
+      { ...fresh, path: [A, B] },
+      { ...fresh, transitSteps: [{ kind: "walk", path: [], distanceM: 0, durationS: 10 }] },
+    ]) {
+      cache.set(key, invalid, 15 * 60_000)
+      expect(new GeoCache(database, "mock", () => now).getPath(key)).toBeUndefined()
+      expect(database.db.select().from(geoCache).all()).toEqual([])
+    }
   })
 
   it.each(["driving", "walking", "bicycling"] as const)(

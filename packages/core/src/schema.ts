@@ -271,8 +271,38 @@ const PathPointSchema = LatLngSchema.refine(
     point.lat === Number(point.lat.toFixed(6)) && point.lng === Number(point.lng.toFixed(6)),
   "path coordinates must use at most six decimal places",
 )
+const RoutePathSchema = z.array(PathPointSchema).min(2).max(API_LIMITS.pathGeometryPointsMax)
+const StepGeometrySchema = RouteTotalsSchema.extend({ path: RoutePathSchema })
+
+/** Each step owns its geometry: adjacent steps need not meet at the same coordinate. */
+export const TransitStepSchema = z.discriminatedUnion("kind", [
+  StepGeometrySchema.extend({ kind: z.literal("walk") }),
+  StepGeometrySchema.extend({
+    kind: z.literal("ride"),
+    vehicle: z.enum(["BUS", "SUBWAY", "RAIL"]),
+    title: z.string().trim().min(1),
+    color: z
+      .string()
+      .regex(/^#[\da-f]{6}$/i)
+      .optional(),
+    stationCount: z.number().int().nonnegative().optional(),
+    fromStation: z.string().trim().min(1).optional(),
+    toStation: z.string().trim().min(1).optional(),
+  }),
+])
+export type TransitStep = z.infer<typeof TransitStepSchema>
+
 const PathGeometrySchema = RouteTotalsSchema.extend({
-  path: z.array(PathPointSchema).min(2).max(API_LIMITS.pathGeometryPointsMax),
+  path: RoutePathSchema,
+  transitSteps: z
+    .array(TransitStepSchema)
+    .min(1)
+    .refine(
+      (steps) =>
+        steps.reduce((sum, step) => sum + step.path.length, 0) <= API_LIMITS.pathGeometryPointsMax,
+      "combined step geometry exceeds the point budget",
+    )
+    .optional(),
   fetchedAt: z.number().nonnegative(),
   expiresAt: z.number().nonnegative(),
 })
@@ -288,6 +318,7 @@ export const PathLegSchema = z
     RouteTotalsSchema.extend({
       geometrySource: z.literal("unavailable"),
       path: z.null(),
+      transitSteps: z.never().optional(),
       source: LegSourceSchema,
       reason: z.enum(["quota", "no_route", "upstream"]),
     }),

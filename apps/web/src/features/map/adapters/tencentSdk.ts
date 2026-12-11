@@ -56,7 +56,7 @@ export interface TencentLineStyleOptions {
   width: number
   borderColor: string
   borderWidth: number
-  lineCap: "round"
+  lineCap: "round" | "butt"
   showArrow: boolean
   dashArray: [number, number]
   arrowOptions?: { width: number; height: number; space: number; animSpeed: number }

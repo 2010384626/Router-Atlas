@@ -10,7 +10,7 @@ export const ROUTE_POLICY_VERSION = "v1:recommended"
 export const ROUTE_MEMORY_BYTES = 16 * 1024 * 1024
 
 export function routeTtl(mode: TravelMode): number {
-  return mode === "driving" ? 15 * 60 * 1000 : DAY
+  return mode === "driving" || mode === "transit" ? 15 * 60 * 1000 : DAY
 }
 
 export function coordinateKey(point: LatLng, precision = 5): string {
@@ -91,9 +91,12 @@ export class GeoCache {
   }
 
   set<T>(key: string, value: T, ttl: number): void {
+    this.setUntil(key, value, this.now() + ttl)
+  }
+
+  private setUntil<T>(key: string, value: T, expiresAt: number): void {
     this.cleanupPaths()
     const fullKey = `${this.namespace}:${key}`
-    const expiresAt = this.now() + ttl
     const payload = JSON.stringify(value)
     this.database.db
       .insert(geoCache)
@@ -106,37 +109,55 @@ export class GeoCache {
   getPath(key: string): AvailablePathLeg | undefined {
     const value = this.get<unknown>(key)
     if (value === undefined) return undefined
-    const parsed = this.validatedPaths.has(value as AvailablePathLeg)
-      ? { success: true as const, data: value as AvailablePathLeg }
-      : PathLegSchema.safeParse(value)
-    if (
-      !parsed.success ||
-      parsed.data.geometrySource === "unavailable" ||
-      parsed.data.expiresAt <= this.now() ||
-      parsed.data.geometrySource !== (this.namespace === "tencent" ? "road" : "mock")
-    ) {
+    const leg = this.validatePath(key, value)
+    if (!leg) {
       this.remove(key)
       return undefined
     }
-    const leg = this.freezePath(parsed.data)
     const entry = this.memory.get(`${this.namespace}:${key}`)
     if (entry) entry.value = leg
     return leg
   }
 
-  setPath(key: string, value: AvailablePathLeg): void {
-    const parsed = PathLegSchema.parse(value)
-    if (parsed.geometrySource === "unavailable" || parsed.expiresAt <= this.now()) return
-    this.set(key, this.freezePath(parsed), parsed.expiresAt - this.now())
+  setPath(key: string, value: AvailablePathLeg): AvailablePathLeg | undefined {
+    const leg = this.validatePath(key, value)
+    if (leg) this.setUntil(key, leg, leg.expiresAt)
+    return leg // Even the first single-flight subscribers receive the immutable snapshot.
   }
 
-  private freezePath(leg: AvailablePathLeg): AvailablePathLeg {
-    if (!this.validatedPaths.has(leg)) {
-      for (const point of leg.path) Object.freeze(point)
-      Object.freeze(leg.path)
-      Object.freeze(leg)
-      this.validatedPaths.add(leg)
+  private validatePath(key: string, value: unknown): AvailablePathLeg | undefined {
+    const known = this.validatedPaths.has(value as AvailablePathLeg)
+    const parsed = known
+      ? { success: true as const, data: value as AvailablePathLeg }
+      : PathLegSchema.safeParse(value)
+    if (!parsed.success || parsed.data.geometrySource === "unavailable") return undefined
+    const leg = parsed.data
+    if (
+      leg.expiresAt <= this.now() ||
+      leg.geometrySource !== (this.namespace === "tencent" ? "road" : "mock") ||
+      Boolean(leg.transitSteps) !== key.startsWith(`route-path:${ROUTE_POLICY_VERSION}:transit:`)
+    )
+      return undefined
+    if (known) return leg
+    if (leg.transitSteps) {
+      // Also verify the persisted camera/bounds path covers exactly these independent steps.
+      let i = 0
+      for (const step of leg.transitSteps) {
+        for (const point of step.path) {
+          const flat = leg.path[i]
+          if (!flat || flat.lat !== point.lat || flat.lng !== point.lng) return undefined
+          leg.path[i++] = point // Reuse the validated coordinate instead of retaining two copies.
+        }
+        Object.freeze(step.path)
+        Object.freeze(step)
+      }
+      if (i !== leg.path.length) return undefined
+      Object.freeze(leg.transitSteps)
     }
+    for (const point of leg.path) Object.freeze(point)
+    Object.freeze(leg.path)
+    Object.freeze(leg)
+    this.validatedPaths.add(leg)
     return leg
   }
 

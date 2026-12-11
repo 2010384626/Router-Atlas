@@ -35,7 +35,7 @@ docker compose --env-file .env.compose up -d --build --wait
 | `RA_TENCENT_WS_KEY` / `RA_TENCENT_WS_SK` | WebService Key / 与它配对的签名 SK，**仅服务端运行环境** |
 | `RA_GEO_DAILY_LIMIT_SUGGEST` / `REVERSE` | 各 800；此处后缀需带完整 `RA_GEO_DAILY_LIMIT_` |
 | `RA_GEO_DAILY_LIMIT_MATRIX_PAIRS` | 4000，按点对计数 |
-| `RA_GEO_DAILY_LIMIT_ROUTE_DRIVING` / `WALKING` / `BICYCLING` | 每种 200；0 关闭该种新规划，缓存仍可读 |
+| `RA_GEO_DAILY_LIMIT_ROUTE_DRIVING` / `WALKING` / `BICYCLING` / `TRANSIT` | 每种 200；0 关闭该种新规划，缓存仍可读。公交用 `RA_GEO_DAILY_LIMIT_ROUTE_TRANSIT` 单独计数，路径缓存 15 分钟；公交排序仅用估算，不扣矩阵额度 |
 | `RA_GEO_ROUTE_QPS` / `RA_GEO_ROUTE_CONCURRENCY` | 1 / 2，所有用户共享，不是每用户额度 |
 | `RA_DATA_VOLUME` | `route-atlas-sqlite`；数据库目录卷，不要只挂一个 `.db` 而漏掉 WAL |
 | `RA_BACKUP_VOLUME` | `route-atlas-backups`；独立备份卷 |

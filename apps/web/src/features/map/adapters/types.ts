@@ -9,7 +9,7 @@ export interface DayTone {
 export interface MarkerSpec {
   id: string
   position: LatLng
-  kind: "stop" | "pool" | "preview"
+  kind: "stop" | "pool" | "preview" | "transit-node"
   label?: string
   tone?: DayTone
   name?: string
@@ -28,6 +28,10 @@ export interface RouteSpec {
   id: string
   dayId: string
   kind: "road" | "schematic" | "connector" | "mock"
+  /** Preserve the geometry source in kind; transit strokes never represent the whole leg. */
+  transitKind?: "ride" | "walk"
+  /** Boarding/alighting points at step boundaries, never invented between separated paths. */
+  transitNodes?: LatLng[]
   tone: DayTone
   dimmed?: boolean
   arrows?: boolean

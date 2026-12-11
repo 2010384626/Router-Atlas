@@ -65,6 +65,9 @@ describe("directed route model", () => {
     expect(pathExpiresAt({ ...leg, expiresAt: 100_000_000 }, "driving")).toBe(
       leg.fetchedAt + pathTtl("driving"),
     )
+    expect(pathExpiresAt({ ...leg, expiresAt: 100_000_000 }, "transit")).toBe(
+      leg.fetchedAt + 900_000,
+    )
     expect(pathExpiresAt({ ...leg, expiresAt: 100_000_000 }, "walking")).toBe(
       leg.fetchedAt + 86_400_000,
     )

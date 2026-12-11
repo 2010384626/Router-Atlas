@@ -1,16 +1,16 @@
 import type { Stop, TravelMode } from "@route-atlas/core"
-import { Bike, Car, Footprints, type LucideIcon } from "lucide-react"
+import { Bike, BusFront, Car, Footprints, type LucideIcon } from "lucide-react"
 
 /**
  * 行程面板组件的视图类型。数据本身用 packages/core 的 Stop / Day / TripSnapshot（POOL、TRAVEL_MODES、
  * TravelMode 也直接从 core 取）；这里只放界面自己的类型。
  */
 
-/** 出行方式的图标：驾车 / 步行 / 骑行 */
 export const MODE_ICONS: Record<TravelMode, LucideIcon> = {
   driving: Car,
   walking: Footprints,
   bicycling: Bike,
+  transit: BusFront,
 }
 
 /** 智能排序至少需要的地方数（DESIGN.md §4.3） */

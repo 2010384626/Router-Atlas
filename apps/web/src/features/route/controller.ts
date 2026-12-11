@@ -1,7 +1,8 @@
 import {
+  API_LIMITS,
   type Day,
   type LatLng,
-  PathResponseSchema,
+  PathLegSchema,
   type TravelMode,
   type TripSnapshot,
 } from "@route-atlas/core"
@@ -42,6 +43,31 @@ const transport: PathTransport = (mode, points, signal) =>
 const quotaKey = (mode: TravelMode) => ["route-path-quota", mode] as const
 const nextQuotaDay = (now: number) =>
   Math.floor((now + 8 * 3_600_000) / 86_400_000) * 86_400_000 + 86_400_000 - 8 * 3_600_000
+
+/** The envelope identifies adjacent pairs by position. A broken step invalidates its pair, not its neighbours. */
+function readDayPaths(raw: unknown, day: Day) {
+  if (
+    !raw ||
+    typeof raw !== "object" ||
+    !("legs" in raw) ||
+    !Array.isArray(raw.legs) ||
+    raw.legs.length !== day.stops.length - 1 ||
+    raw.legs.length < 1 ||
+    raw.legs.length >= API_LIMITS.legsPointsMax
+  )
+    throw new Error("Path leg count mismatch")
+  const legs: unknown[] = raw.legs
+  return day.stops.slice(1).map((to, i) => {
+    const result = PathLegSchema.safeParse(legs[i])
+    if (
+      result.success &&
+      (result.data.geometrySource === "unavailable" ||
+        (day.mode === "transit") === Boolean(result.data.transitSteps))
+    )
+      return result.data
+    return fallbackLeg(day.mode, day.stops[i] ?? to, to)
+  })
+}
 
 /** One owner per mounted trip. Pair caches live in Query; request generations never live in Yjs. */
 export class DayRoutesController {
@@ -204,10 +230,7 @@ export class DayRoutesController {
               }),
             ])
             combined.throwIfAborted()
-            const response = PathResponseSchema.parse(raw)
-            if (response.legs.length !== day.stops.length - 1)
-              throw new Error("Path leg count mismatch")
-            return response
+            return { legs: readDayPaths(raw, day) }
           } finally {
             clearTimeout(timer)
           }

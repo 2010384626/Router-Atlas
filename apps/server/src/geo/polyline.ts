@@ -2,12 +2,16 @@ import { API_LIMITS, type LatLng } from "@route-atlas/core"
 import { roundPoint, UpstreamError } from "./provider"
 
 /** Tencent's array is forward-differenced latitude/longitude, not an encoded string. */
-export function decodeTencentPolyline(polyline: unknown): LatLng[] {
+export function decodeTencentPolyline(
+  polyline: unknown,
+  remainingPoints: number = API_LIMITS.pathGeometryPointsMax,
+): LatLng[] {
   if (
     !Array.isArray(polyline) ||
     polyline.length < 4 ||
     polyline.length % 2 !== 0 ||
-    polyline.length > API_LIMITS.pathGeometryPointsMax * 2
+    !Number.isSafeInteger(remainingPoints) ||
+    polyline.length > Math.min(remainingPoints, API_LIMITS.pathGeometryPointsMax) * 2
   ) {
     console.warn("[geo] Invalid route geometry size")
     throw new UpstreamError()

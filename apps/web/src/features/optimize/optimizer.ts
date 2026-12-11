@@ -46,7 +46,7 @@ export interface OptimizerOptions {
   running: (dayId: string | null) => void
   preview: (value: { dayId: string; order: string[] } | null) => void
   changed: () => void
-  unchanged: () => void
+  unchanged: (mode: Day["mode"]) => void
   failed: (error: unknown) => void
   committed: (result: OptimizeResponse, step: Y.UndoManager["undoStack"][number]) => void
 }
@@ -106,7 +106,7 @@ export function createOrderOptimizer(options: OptimizerOptions) {
       }
       const result = validOrderResult(day, response)
       if (!result.improved || result.order.every((id, index) => id === day.stops[index]?.id)) {
-        options.unchanged()
+        options.unchanged(day.mode)
         return
       }
       options.preview({ dayId, order: result.order })

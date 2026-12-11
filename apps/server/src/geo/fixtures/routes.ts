@@ -14,3 +14,36 @@ export const routeResponse = {
   status: 0,
   result: { routes: [{ distance: 1234.5, duration: 2.25, polyline: routePolyline }] },
 }
+
+// Official transit structure (§20.6). Snapped step endpoints deliberately do not coincide.
+export const transitWalk = {
+  mode: "WALKING",
+  distance: 113,
+  duration: 1.5,
+  polyline: [30.65, 104.05, -100, 200],
+}
+export const transitLine = {
+  vehicle: "SUBWAY",
+  title: "8号线",
+  distance: 2020,
+  duration: 6.25,
+  line_color: "#00847f",
+  station_count: 3,
+  geton: { title: "西门站", location: A },
+  getoff: { title: "东门站", location: B },
+  destination: { title: "终点站" },
+  polyline: [30.648, 104.055, -100, 0, 0, 900],
+}
+export const transitRide = {
+  mode: "TRANSIT",
+  lines: [transitLine, { title: "备用线路" }],
+}
+export const transitPlan = {
+  distance: 2250, // Authoritative plan total; step distances may be rounded independently.
+  duration: 18.5, // Includes waiting; do not replace this with the sum of step times.
+  steps: [
+    transitWalk,
+    transitRide,
+    { mode: "WALKING", distance: 115, duration: 1.75, polyline: [30.646, 104.058, 0, -150] },
+  ],
+}

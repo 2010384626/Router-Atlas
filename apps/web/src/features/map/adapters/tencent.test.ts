@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { MockMapAdapter } from "./mock"
 import { TencentMapAdapter, tencentClick, tencentLineColor } from "./tencent"
 import type {
   TencentLatLng,
@@ -14,21 +15,35 @@ import type { MarkerSpec, RouteSpec } from "./types"
 import { EMPTY_PADDING, projectPoint } from "./view"
 
 const motion = vi.hoisted(() => ({ reduced: false }))
-vi.mock("../markerDom", () => ({
-  prefersReducedMotion: () => motion.reduced,
-  createMarkerEl: (spec: MarkerSpec) => {
-    const el = document.createElement("div")
-    el.className = "ra-marker"
-    el.dataset.markerId = spec.id
-    return el
-  },
-  updateMarkerEl: (el: HTMLElement, spec: MarkerSpec) => {
-    el.dataset.markerId = spec.id
-  },
-}))
+vi.mock("../markerDom", async (importOriginal) => {
+  const dom = await importOriginal<typeof import("../markerDom")>()
+  return {
+    prefersReducedMotion: () => motion.reduced,
+    createMarkerEl: (spec: MarkerSpec) => {
+      if (spec.kind === "transit-node") return dom.createMarkerEl(spec)
+      const el = document.createElement("div")
+      el.className = "ra-marker"
+      el.dataset.markerId = spec.id
+      return el
+    },
+    updateMarkerEl: (el: HTMLElement, spec: MarkerSpec) => {
+      if (spec.kind === "transit-node") dom.updateMarkerEl(el, spec)
+      else el.dataset.markerId = spec.id
+    },
+  }
+})
 
 class FakeElement extends EventTarget {
   className = ""
+  classList = {
+    add: (name: string) => {
+      this.className = name
+    },
+  }
+  attributes: Record<string, string> = {}
+  setAttribute(name: string, value: string) {
+    this.attributes[name] = value
+  }
   dataset: Record<string, string> = {}
   style: Record<string, string> = {}
   children: FakeElement[] = []
@@ -38,9 +53,21 @@ class FakeElement extends EventTarget {
   async = false
   src = ""
   onerror: (() => void) | null = null
-  append(child: FakeElement) {
+  append(...children: FakeElement[]) {
+    for (const child of children) this.insertBefore(child, null)
+  }
+  insertBefore(child: FakeElement, next: FakeElement | null) {
+    child.remove()
     child.parent = this
-    this.children.push(child)
+    if (next) this.children.splice(this.children.indexOf(next), 0, child)
+    else this.children.push(child)
+  }
+  get firstElementChild() {
+    return this.children[0] ?? null
+  }
+  get nextElementSibling(): FakeElement | null {
+    const siblings = this.parent?.children
+    return siblings?.[siblings.indexOf(this) + 1] ?? null
   }
   remove() {
     if (this.parent) this.parent.children = this.parent.children.filter((child) => child !== this)
@@ -91,9 +118,11 @@ class FakeMap {
   }
   setZoom(zoom: number) {
     this.zoom = zoom
+    for (const overlay of this.overlays) overlay.updateDOM()
   }
   setOffset(offset: { x: number; y: number }) {
     this.offset = offset
+    for (const overlay of this.overlays) overlay.updateDOM()
   }
   setMapStyleId(id: string) {
     this.styleId = id
@@ -206,7 +235,7 @@ let frames: Map<number, FrameRequestCallback>
 let clock = 0
 let frameId = 0
 let host: FakeElement
-let adapters: TencentMapAdapter[]
+let adapters: Array<TencentMapAdapter | MockMapAdapter>
 
 function frameAt(time: number) {
   clock = time
@@ -242,10 +271,15 @@ beforeEach(() => {
   const fakeWindow = Object.assign(new EventTarget(), {
     setTimeout: globalThis.setTimeout,
     clearTimeout: globalThis.clearTimeout,
+    devicePixelRatio: 1,
   })
   vi.stubGlobal("window", fakeWindow)
   vi.stubGlobal("Element", FakeElement)
-  vi.stubGlobal("document", { createElement: () => new FakeElement(), head: new FakeElement() })
+  vi.stubGlobal("document", {
+    createElement: () => new FakeElement(),
+    createElementNS: () => new FakeElement(),
+    head: new FakeElement(),
+  })
   vi.stubGlobal("getComputedStyle", () => ({ getPropertyValue: () => "#666C86" }))
   vi.stubGlobal("performance", { now: () => clock })
   vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
@@ -583,6 +617,156 @@ describe("Tencent API boundary", () => {
     expect(tencentLineColor("#1D9BF0", false, 0.000001)).toBe("rgba(29,155,240,0.000001)")
     expect(tencentLineColor("#1D9BF0", false, -0.01)).toBe("rgba(29,155,240,0)")
     expect(tencentLineColor("#1D9BF0", false, 1.01)).toBe("#1D9BF0")
+  })
+})
+
+describe("transit in Tencent GL and mock SVG", () => {
+  async function both() {
+    const gl = await mount()
+    const mock = new MockMapAdapter()
+    adapters.push(mock)
+    const mockHost = new FakeElement()
+    await mock.mount(mockHost as unknown as HTMLElement, init)
+    const [svg, markers] = mockHost.children[0]?.children ?? []
+    if (!svg || !markers) throw new Error("Missing mock layers")
+    return { ...gl, mock, svg, markers }
+  }
+
+  it("passes independent paths and exact paint to both renderers; only the active ride has arrows", async () => {
+    const { adapter, line, mock, svg } = await both()
+    const walk: RouteSpec = {
+      ...route,
+      id: "walk",
+      kind: "mock",
+      transitKind: "walk",
+      tone: { ...tone, fill: "#474d66" },
+      arrows: true,
+    }
+    const ride: RouteSpec = {
+      ...route,
+      id: "ride",
+      kind: "mock",
+      transitKind: "ride",
+      tone: { ...tone, fill: "#004488" },
+      arrows: true,
+      paths: [
+        [
+          { lat: 30.66, lng: 104.01 },
+          { lat: 30.66, lng: 104.1 },
+        ],
+      ],
+    }
+    for (const map of [adapter, mock]) map.setRoutes([walk, ride])
+    frameAt(200)
+    expect(
+      line.geometries.map((g) =>
+        g.paths.map((path) => path.map((p) => ({ lat: p.getLat(), lng: p.getLng() }))),
+      ),
+    ).toEqual([walk.paths, ride.paths])
+    expect(line.styles.walk).toMatchObject({
+      options: {
+        width: 3,
+        color: "#474d66",
+        dashArray: [4, 4],
+        borderWidth: 0,
+        lineCap: "butt",
+        showArrow: false,
+      },
+    })
+    expect(line.styles.ride).toMatchObject({
+      options: {
+        width: 5,
+        color: "#004488",
+        borderColor: tone.edge,
+        borderWidth: 1,
+        dashArray: [0, 0],
+        showArrow: true,
+        arrowOptions: { width: 4, height: 4, space: 76, animSpeed: 0 },
+      },
+    })
+
+    const [foot, train] = svg.children
+    expect(svg.children).toHaveLength(2)
+    expect(foot?.dataset).toMatchObject({ kind: "mock", transitKind: "walk" })
+    expect(foot?.children[0]?.attributes.d).toBe("")
+    expect(foot?.children[1]?.attributes).toMatchObject({
+      stroke: "#474d66",
+      "stroke-width": "3",
+      "stroke-dasharray": "4 4",
+    })
+    expect(foot?.children[2]?.attributes.d).toBe("")
+    expect(train?.dataset).toMatchObject({ kind: "mock", transitKind: "ride" })
+    expect(train?.children[0]?.attributes).toMatchObject({ stroke: tone.edge, "stroke-width": "7" })
+    expect(train?.children[1]?.attributes).toMatchObject({
+      stroke: "#004488",
+      "stroke-width": "5",
+      "stroke-dasharray": "none",
+    })
+    expect(train?.children[2]?.attributes.d).toMatch(/^M/)
+    expect(window.__raMap?.routes.map((r) => r.paths)).toEqual([walk.paths, ride.paths])
+    for (const map of [adapter, mock])
+      map.setRoutes([walk, ride].map((r) => ({ ...r, dimmed: true })))
+    expect(line.styles.ride).toMatchObject({
+      options: { width: 4, color: "rgba(0,68,136,0.3)", showArrow: false },
+    })
+    expect(foot?.attributes.opacity).toBe("0.3")
+    expect(train?.children[2]?.attributes.d).toBe("")
+    for (const map of [adapter, mock]) map.setRoutes([])
+    expect(line.geometries).toEqual([])
+    expect(svg.children).toHaveLength(0)
+  })
+
+  it("projects passive rings with the viewport; clears them on replacement and destruction", async () => {
+    const { adapter, map, mock, markers } = await both()
+    const node: MarkerSpec = {
+      id: "platform",
+      dayId: "day",
+      kind: "transit-node",
+      position: init.center,
+      tone,
+    }
+    for (const view of [adapter, mock]) view.setMarkers([node])
+    const overlay = [...map.overlays][0]
+    const glNode = overlay?.dom as unknown as FakeElement
+    const svgMapNode = markers.firstElementChild
+    const click = vi.fn()
+    adapter.on("markerClick", click)
+    glNode.dispatchEvent(new Event("click"))
+    expect(click).not.toHaveBeenCalled()
+    for (const element of [glNode, svgMapNode]) {
+      expect(element?.dataset).toMatchObject({
+        testid: "transit-node",
+        kind: "transit-node",
+        dimmed: "false",
+      })
+      expect(element?.attributes["aria-hidden"]).toBe("true")
+      expect(element?.children).toHaveLength(0)
+      expect(element?.style.borderColor).toBe(tone.edge)
+      expect(Number.parseFloat(element?.style.left ?? "")).toBeCloseTo(720)
+    }
+    for (const view of [adapter, mock]) {
+      expect(view.getZoom()).toBe(12)
+      expect(view.getCenter().lat).toBeCloseTo(init.center.lat)
+      view.flyTo({ center: { ...init.center, lng: 104.07 }, zoom: 13 }, { duration: 0 })
+    }
+    for (const [view, element] of [
+      [adapter, glNode],
+      [mock, svgMapNode],
+    ] as const) {
+      expect(Number.parseFloat(element?.style.left ?? "")).toBeCloseTo(
+        view.project(node.position)?.x ?? 0,
+      )
+      expect(Number.parseFloat(element?.style.left ?? "")).toBeLessThan(720)
+      view.setMarkers([{ ...node, dimmed: true }])
+      expect(element?.dataset.dimmed).toBe("true")
+      view.setMarkers([])
+      expect(element?.parent).toBeNull()
+      view.setMarkers([node])
+      view.destroy()
+    }
+    expect(overlay?.destroyed).toBe(true)
+    expect(map.overlays.size).toBe(0)
+    expect(window.__raMap).toBeUndefined()
   })
 })
 

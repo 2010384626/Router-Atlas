@@ -3,6 +3,7 @@ import { cubicBezier } from "motion"
 import { dur, ease } from "@/lib/motion"
 import { createMarkerEl, prefersReducedMotion, updateMarkerEl } from "../markerDom"
 import { samePaths } from "../routeEquality"
+import { routeStroke } from "../routeStroke"
 import {
   loadTencentSdk,
   type TencentLatLng,
@@ -271,7 +272,7 @@ export class TencentMapAdapter implements MapAdapter {
     if (preview && !markers.some((marker) => marker.id === preview.id)) {
       const added = markers.find(
         (marker) =>
-          marker.kind !== "preview" &&
+          (marker.kind === "stop" || marker.kind === "pool") &&
           !this.overlays.has(marker.id) &&
           marker.position.lat === preview.position.lat &&
           marker.position.lng === preview.position.lng,
@@ -449,6 +450,7 @@ export class TencentMapAdapter implements MapAdapter {
 
       override createDOM() {
         this.element = createMarkerEl(this.spec)
+        if (this.spec.kind === "transit-node") return this.element
         this.listeners = new AbortController()
         const options = { signal: this.listeners.signal }
         this.element.addEventListener(
@@ -501,7 +503,7 @@ export class TencentMapAdapter implements MapAdapter {
         this.element?.remove()
       }
     }
-    return new Overlay({ map, spec, isStopPropagation: true } as Options)
+    return new Overlay({ map, spec, isStopPropagation: spec.kind !== "transit-node" } as Options)
   }
 
   private renderRoutes(updateGeometry = true) {
@@ -512,17 +514,12 @@ export class TencentMapAdapter implements MapAdapter {
       ? getComputedStyle(document.documentElement).getPropertyValue("--ink-3").trim()
       : ""
     for (const route of this.routes) {
-      const connector = route.kind === "connector"
-      const schematic = route.kind === "schematic"
+      const stroke = routeStroke(route, neutral)
       const fade = this.fades.get(route.id)?.progress ?? 1
       styles[route.id] = new this.sdk.PolylineStyle({
-        color: tencentLineColor(connector ? neutral : route.tone.fill, route.dimmed, fade),
-        width: connector ? 2 : schematic || route.dimmed ? 4 : 5,
-        borderColor: tencentLineColor(route.tone.edge, route.dimmed, fade),
-        borderWidth: connector ? 0 : 1,
-        lineCap: "round",
-        dashArray: connector ? [2, 6] : schematic ? [8, 8] : [0, 0],
-        showArrow: !connector && !schematic && !route.dimmed && Boolean(route.arrows),
+        ...stroke,
+        color: tencentLineColor(stroke.color, route.dimmed, fade),
+        borderColor: tencentLineColor(stroke.borderColor, route.dimmed, fade),
         // Native static colour is intentionally retained; the documented options contain no colour field.
         arrowOptions: { width: 4, height: 4, space: 76, animSpeed: 0 },
       })

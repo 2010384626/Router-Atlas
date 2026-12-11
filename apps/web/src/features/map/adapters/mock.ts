@@ -4,6 +4,7 @@ import { cubicBezier } from "motion"
 import { dur, ease } from "@/lib/motion"
 import { createMarkerEl, prefersReducedMotion, updateMarkerEl } from "../markerDom"
 import { samePaths, sameRoutes } from "../routeEquality"
+import { routeStroke } from "../routeStroke"
 import { screenPath } from "./screenPath"
 import type {
   MapAdapter,
@@ -206,7 +207,7 @@ export class MockMapAdapter implements MapAdapter {
     if (preview && !markers.some((marker) => marker.id === preview.id)) {
       const added = markers.find(
         (marker) =>
-          marker.kind !== "preview" &&
+          (marker.kind === "stop" || marker.kind === "pool") &&
           !this.markerElements.has(marker.id) &&
           marker.position.lat === preview.position.lat &&
           marker.position.lng === preview.position.lng,
@@ -449,23 +450,21 @@ export class MockMapAdapter implements MapAdapter {
         .join(" ")
       group.dataset.kind = route.kind
       group.dataset.dayId = route.dayId
-      const connector = route.kind === "connector"
-      const schematic = route.kind === "schematic"
-      const width = connector ? 2 : schematic || route.dimmed ? 4 : 5
-      const dash = connector ? "2 6" : schematic ? "8 8" : "none"
+      if (route.transitKind) group.dataset.transitKind = route.transitKind
+      else delete group.dataset.transitKind
+      const stroke = routeStroke(route)
+      const dash = stroke.dashArray[0] ? stroke.dashArray.join(" ") : "none"
       group.setAttribute("opacity", route.dimmed ? "0.3" : "1")
-      edge?.setAttribute("d", connector ? "" : d)
-      edge?.setAttribute("stroke", route.tone.edge)
-      edge?.setAttribute("stroke-width", String(width + 2))
+      group.setAttribute("stroke-linecap", stroke.lineCap)
+      edge?.setAttribute("d", stroke.borderWidth ? d : "")
+      edge?.setAttribute("stroke", stroke.borderColor)
+      edge?.setAttribute("stroke-width", String(stroke.width + 2 * stroke.borderWidth))
       edge?.setAttribute("stroke-dasharray", dash)
       fill?.setAttribute("d", d)
-      fill?.setAttribute("stroke", connector ? "var(--ink-3)" : route.tone.fill)
-      fill?.setAttribute("stroke-width", String(width))
+      fill?.setAttribute("stroke", stroke.color)
+      fill?.setAttribute("stroke-width", String(stroke.width))
       fill?.setAttribute("stroke-dasharray", dash)
-      arrows?.setAttribute(
-        "d",
-        !connector && !schematic && route.arrows && !route.dimmed ? this.arrowPath(points) : "",
-      )
+      arrows?.setAttribute("d", stroke.showArrow ? this.arrowPath(points) : "")
       arrows?.setAttribute("stroke", "var(--on-dark-arrow)")
       arrows?.setAttribute("stroke-width", "2")
     }

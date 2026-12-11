@@ -1,5 +1,5 @@
 import { setTimeout } from "node:timers/promises"
-import type { LatLng, TravelMode } from "@route-atlas/core"
+import type { LatLng, TransitStep, TravelMode } from "@route-atlas/core"
 import { estimateLeg, haversine } from "@route-atlas/core/geo"
 import { createMockGeoClient } from "@route-atlas/core/mockGeo"
 import {
@@ -24,28 +24,52 @@ export interface MockRouteOptions {
   scheduler?: RouteScheduler
 }
 
-/** A deterministic bent polyline, intentionally NOT a claim about the road network. */
+function segment(path: LatLng[], kmPerHour: number) {
+  const distanceM = Math.round(
+    path.slice(1).reduce((sum, point, i) => sum + haversine(path[i], point), 0),
+  )
+  return { path, distanceM, durationS: Math.round(distanceM / (kmPerHour / 3.6)) }
+}
+
+/** Deterministic bent paths, intentionally NOT a claim about the transport network. */
 export function mockRoute(mode: TravelMode, from: LatLng, to: LatLng): RouteResult {
   const start = roundPoint(from)
   const end = roundPoint(to)
   const dx = end.lng - start.lng
   const dy = end.lat - start.lat
-  const bend = { driving: 0.24, walking: 0.1, bicycling: -0.16 }[mode]
   // Reversing direction reverses the side of the dog-leg. Horizontal/vertical pairs still turn.
-  const path = [
-    start,
-    roundPoint({ lat: start.lat + dy * 0.3 + dx * bend, lng: start.lng + dx * 0.3 - dy * bend }),
-    roundPoint({ lat: start.lat + dy * 0.7 + dx * bend, lng: start.lng + dx * 0.7 - dy * bend }),
-    end,
-  ].map((p) => ({
-    lat: Math.max(-90, Math.min(90, p.lat)),
-    lng: Math.max(-180, Math.min(180, p.lng)),
-  }))
-  const distanceM = Math.round(
-    path.slice(1).reduce((sum, point, i) => sum + haversine(path[i], point), 0),
-  )
-  const speed = { driving: 30, walking: 4.8, bicycling: 13 }[mode] / 3.6
-  return { path, distanceM, durationS: Math.round(distanceM / speed) }
+  const pointAt = (fraction: number, bend: number) =>
+    roundPoint({
+      lat: Math.max(-90, Math.min(90, start.lat + dy * fraction + dx * bend)),
+      lng: Math.max(-180, Math.min(180, start.lng + dx * fraction - dy * bend)),
+    })
+  if (mode === "transit") {
+    const board = pointAt(0.16, 0.04)
+    const alight = pointAt(0.84, -0.04)
+    const transitSteps: TransitStep[] = [
+      { kind: "walk", ...segment([start, pointAt(0.08, 0.06), board], 4.8) },
+      {
+        kind: "ride",
+        vehicle: "SUBWAY",
+        title: "8号线",
+        color: "#00847F",
+        stationCount: 3,
+        fromStation: "西门站",
+        toStation: "东门站",
+        ...segment([board, pointAt(0.38, 0.16), pointAt(0.65, 0.12), alight], 22),
+      },
+      { kind: "walk", ...segment([alight, pointAt(0.94, -0.06), end], 4.8) },
+    ]
+    return {
+      path: transitSteps.flatMap((step) => step.path),
+      distanceM: transitSteps.reduce((total, step) => total + step.distanceM, 0),
+      durationS: transitSteps.reduce((total, step) => total + step.durationS, 0),
+      transitSteps,
+    }
+  }
+  const bend = { driving: 0.24, walking: 0.1, bicycling: -0.16 }[mode]
+  const kmPerHour = { driving: 30, walking: 4.8, bicycling: 13 }[mode]
+  return segment([start, pointAt(0.3, bend), pointAt(0.7, bend), end], kmPerHour)
 }
 
 /** The shared fixtures contain 30 places each in Chengdu and Shanghai. */

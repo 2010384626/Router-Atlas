@@ -24,8 +24,8 @@ const unavailable = {
 }
 
 describe("M6 shared path contract", () => {
-  it("accepts 2–41 ordered points and only the three supported modes", () => {
-    for (const mode of ["driving", "walking", "bicycling"]) {
+  it("accepts 2–41 ordered points and only the four supported modes", () => {
+    for (const mode of ["driving", "walking", "bicycling", "transit"]) {
       for (const count of [2, 41])
         expect(PathBodySchema.safeParse({ mode, points: Array(count).fill(path[0]) }).success).toBe(
           true,
@@ -35,7 +35,7 @@ describe("M6 shared path contract", () => {
       expect(
         PathBodySchema.safeParse({ mode: "walking", points: Array(count).fill(path[0]) }).success,
       ).toBe(false)
-    expect(PathBodySchema.safeParse({ mode: "transit", points: path }).success).toBe(false)
+    expect(PathBodySchema.safeParse({ mode: "flight", points: path }).success).toBe(false)
   })
 
   it("keeps road, mock and unavailable sources distinct", () => {
@@ -89,6 +89,55 @@ describe("M6 shared path contract", () => {
         path: Array(API_LIMITS.pathGeometryPointsMax + 1).fill(path[0]),
       }).success,
     ).toBe(false)
+  })
+
+  it("preserves ordered walk/ride steps only on successful paths, including direct walks", () => {
+    const walk = { kind: "walk", distanceM: 92, durationS: 67, path }
+    const ride = {
+      kind: "ride",
+      vehicle: "SUBWAY",
+      title: "2号线",
+      color: "#0060A4",
+      stationCount: 3,
+      fromStation: "A",
+      toStation: "B",
+      distanceM: 812,
+      durationS: 250,
+      path,
+    }
+    for (const geometrySource of ["road", "mock"]) {
+      for (const transitSteps of [[walk], [walk, ride, walk]]) {
+        const leg = {
+          ...road,
+          source: geometrySource === "road" ? "road" : "estimate",
+          geometrySource,
+          transitSteps,
+        }
+        expect(PathLegSchema.parse(leg)).toEqual(leg)
+      }
+    }
+    for (const transitSteps of [
+      [],
+      [{ ...ride, color: "url(test)" }],
+      [{ ...ride, stationCount: -1 }],
+      [{ ...ride, title: " " }],
+      [{ ...ride, kind: "plane" }],
+      [{ ...walk, path: [path[0]] }],
+      [{ ...walk, durationS: -1 }],
+    ]) {
+      expect(PathLegSchema.safeParse({ ...road, transitSteps }).success).toBe(false)
+    }
+    expect(PathLegSchema.safeParse({ ...unavailable, transitSteps: [walk] }).success).toBe(false)
+  })
+
+  it("bounds geometry across a transit leg, not just its largest step", () => {
+    const walk = {
+      kind: "walk",
+      distanceM: 0,
+      durationS: 0,
+      path: Array(API_LIMITS.pathGeometryPointsMax / 2 + 1).fill(path[0]),
+    }
+    expect(PathLegSchema.safeParse({ ...road, transitSteps: [walk, walk] }).success).toBe(false)
   })
 
   it("retains mixed successful and unavailable items, up to forty directed legs", () => {

@@ -289,7 +289,7 @@ export const DaySection = memo(function DaySection({
                 const leg =
                   segment?.leg ??
                   (route?.preview && prev
-                    ? { ...estimateLeg(day.mode, prev, stop), source: "estimate" as const }
+                    ? { ...estimateLeg(day.mode, prev, stop), estimate: true }
                     : undefined)
                 return (
                   <Fragment key={stop.id}>
@@ -333,7 +333,7 @@ export const DaySection = memo(function DaySection({
                 data-testid="day-section-footer"
                 data-flip={`footer:${day.id}`}
                 data-dnd-end={day.id}
-                className="flex items-center justify-between gap-2 pt-2 pr-2 pb-1 pl-9 max-md:pl-3"
+                className="flex flex-wrap items-center justify-between gap-x-2 gap-y-4 pt-2 pr-2 pb-1 pl-9 max-md:pl-3"
               >
                 <SegmentedControl
                   size="sm"
@@ -352,6 +352,7 @@ export const DaySection = memo(function DaySection({
                   })}
                 />
                 <OptimizeButton
+                  className="ms-auto"
                   running={optimizing}
                   disabled={!canOptimize}
                   onClick={() => handlers?.optimizeDay?.(day.id)}

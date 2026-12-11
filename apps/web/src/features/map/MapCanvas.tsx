@@ -10,7 +10,7 @@ import { useLang } from "@/lib/i18n"
 import { useTheme } from "@/lib/theme"
 import { createMapAdapter } from "./adapters"
 import type { MapAdapter, MapEvents, MapPadding, RouteSpec } from "./adapters/types"
-import { dayTone } from "./dayTone"
+import { dayTone, transitPalette } from "./dayTone"
 import { MapLoadError } from "./MapLoadError"
 import { prefersReducedMotion } from "./markerDom"
 import { observeMapPadding } from "./padding"
@@ -76,6 +76,7 @@ export function MapCanvas({
       preview,
       peers,
       tone: dayTone,
+      transitPalette: transitPalette(),
       dayLabel: (n: number) => t("common.dayN", { n }),
       dayDistanceLabel: (label: string, total: { distanceM: number; estimate: boolean }) => {
         const distance = formatDistance(lang, total.distanceM)

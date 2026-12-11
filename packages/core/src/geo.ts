@@ -20,6 +20,7 @@ const ESTIMATE_PARAMETERS = {
   driving: { detour: 1.4, kmPerHour: 30 },
   walking: { detour: 1.25, kmPerHour: 4.8 },
   bicycling: { detour: 1.3, kmPerHour: 13 },
+  transit: { detour: 1.35, kmPerHour: 22 },
 } satisfies Record<TravelMode, { detour: number; kmPerHour: number }>
 
 /** PLAN §7.3. Keep unrounded values until the service stores whole metres/seconds. */

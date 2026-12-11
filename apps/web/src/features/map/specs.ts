@@ -1,9 +1,17 @@
-import { type LatLng, type Place, POOL, type Stop, type TripSnapshot } from "@route-atlas/core"
+import {
+  type LatLng,
+  type Place,
+  POOL,
+  type Stop,
+  type TransitStep,
+  type TripSnapshot,
+} from "@route-atlas/core"
 import { arcPath } from "@route-atlas/core/geo"
 import type { PeerMaps } from "@/features/itinerary/types"
 import { coordinateKey, endpointLinks, routeTarget } from "@/features/route/model"
 import type { DayRouteState, DayRoutesState } from "@/features/route/types"
 import type { DragPreview } from "@/features/trip/uiStore"
+import { contrastRatio } from "@/lib/transitColor"
 import type { DayTone, MarkerSpec, RouteSpec } from "./adapters/types"
 
 export function allStops(snapshot: TripSnapshot): Stop[] {
@@ -24,8 +32,59 @@ export interface MapSpecOptions {
   preview?: Place | null
   peers?: PeerMaps
   tone: (color: number) => DayTone
+  transitPalette: { land: string; walk: string }
   dayLabel: (index: number) => string
   peerLabel?: (name: string, dragging: boolean) => string
+}
+
+function transitRoutes(
+  base: Pick<RouteSpec, "id" | "dayId" | "kind" | "tone" | "dimmed">,
+  steps: TransitStep[],
+  palette: MapSpecOptions["transitPalette"],
+): RouteSpec[] {
+  return steps.map((step, index) => {
+    const ride = step.kind === "ride"
+    const fill = !ride
+      ? palette.walk
+      : step.color && contrastRatio(step.color, palette.land) >= 3
+        ? step.color
+        : base.tone.fill
+    // Mark the ride-side position at a change of step. Never pull separate platforms
+    // together (or connect to the previous walk's endpoint) to fabricate continuity.
+    const board = ride && index > 0 ? step.path[0] : undefined
+    const alight = ride && index < steps.length - 1 ? step.path.at(-1) : undefined
+    return {
+      ...base,
+      id: `${base.id}:${index}:${step.kind}`,
+      transitKind: step.kind,
+      transitNodes: board || alight ? [board, alight].filter((p): p is LatLng => !!p) : undefined,
+      tone: { ...base.tone, fill },
+      arrows: ride && !base.dimmed,
+      paths: [step.path],
+    }
+  })
+}
+
+/** A shared boarding/alighting coordinate is one passive ring, below numbered places. */
+function transitNodeMarkers(routes: RouteSpec[]): MarkerSpec[] {
+  const nodes = new Map<string, MarkerSpec>()
+  for (const route of routes) {
+    for (const position of route.transitNodes ?? []) {
+      const id = `${route.dayId}:transit-node:${coordinateKey(position)}`
+      const drawn = nodes.get(id)
+      if (!drawn || (drawn.dimmed && !route.dimmed)) {
+        nodes.set(id, {
+          id,
+          dayId: route.dayId,
+          kind: "transit-node",
+          position,
+          tone: route.tone,
+          dimmed: route.dimmed,
+        })
+      }
+    }
+  }
+  return [...nodes.values()].sort((a, b) => Number(Boolean(b.dimmed)) - Number(Boolean(a.dimmed)))
 }
 
 export function snapshotMapSpecs(snapshot: TripSnapshot, options: MapSpecOptions) {
@@ -120,19 +179,33 @@ export function snapshotMapSpecs(snapshot: TripSnapshot, options: MapSpecOptions
         coordinateKey(state.stops[index + 1] ?? from) === coordinateKey(to)
       const result = matches ? candidate : undefined
       const leg = result?.leg
-      const kind = leg && leg.geometrySource !== "unavailable" ? leg.geometrySource : "schematic"
+      // Transit's top-level path is for bounds and endpoint links, never a drawable line.
+      const geometry =
+        leg &&
+        leg.geometrySource !== "unavailable" &&
+        (day.mode !== "transit" || leg.transitSteps?.length)
+          ? leg
+          : undefined
+      const kind = geometry?.geometrySource ?? "schematic"
       const id = `${day.id}:${from.id}:${to.id}`
       const dimmed = routeDimmed || Boolean(result?.stale)
-      routes.push({
+      const base = {
         id: `${id}:${kind}`,
         dayId: day.id,
         kind,
         tone: dayTone,
         dimmed,
-        arrows: (kind === "road" || kind === "mock") && !dimmed,
-        paths: [leg?.path ?? arcPath(from, to)],
-      })
-      const connectors: LatLng[][] = leg ? endpointLinks(from, to, leg) : []
+      } satisfies Omit<RouteSpec, "paths">
+      if (day.mode === "transit" && geometry?.transitSteps) {
+        routes.push(...transitRoutes(base, geometry.transitSteps, options.transitPalette))
+      } else {
+        routes.push({
+          ...base,
+          arrows: Boolean(geometry) && !dimmed,
+          paths: [geometry?.path ?? arcPath(from, to)],
+        })
+      }
+      const connectors = geometry ? endpointLinks(from, to, geometry) : []
       if (connectors.length)
         routes.push({
           id: `${id}:connector`,
@@ -166,5 +239,5 @@ export function snapshotMapSpecs(snapshot: TripSnapshot, options: MapSpecOptions
       position: { lat: preview.lat, lng: preview.lng },
     })
   }
-  return { markers, routes }
+  return { markers: [...transitNodeMarkers(routes), ...markers], routes }
 }

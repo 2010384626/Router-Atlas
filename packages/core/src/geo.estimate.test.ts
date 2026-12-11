@@ -9,6 +9,7 @@ describe("distance fallback (PLAN §7.3)", () => {
     ["driving", 1.4, 30],
     ["walking", 1.25, 4.8],
     ["bicycling", 1.3, 13],
+    ["transit", 1.35, 22],
   ] as const)("estimates %s using its detour factor and speed", (mode, detour, speed) => {
     const estimate = estimateLeg(mode, A, B)
     expect(estimate.distanceM).toBeCloseTo(haversine(A, B) * detour, 8)

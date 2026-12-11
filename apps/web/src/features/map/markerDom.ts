@@ -9,6 +9,13 @@ export function prefersReducedMotion(): boolean {
 
 export function createMarkerEl(spec: MarkerSpec): HTMLDivElement {
   const el = document.createElement("div")
+  if (spec.kind === "transit-node") {
+    el.className = "ra-transit-node"
+    el.dataset.testid = "transit-node"
+    el.setAttribute("aria-hidden", "true")
+    updateMarkerEl(el, spec)
+    return el
+  }
   el.className = "ra-marker"
   el.dataset.testid = "map-marker"
   el.style.setProperty("--marker-spring-duration", `${cssSpring.snappy.duration}ms`)
@@ -52,14 +59,18 @@ export function updateMarkerEl(el: HTMLElement, spec: MarkerSpec): void {
   const wasPreview = el.dataset.kind === "preview"
   el.dataset.markerId = spec.id
   el.dataset.kind = spec.kind
-  el.dataset.selected = String(Boolean(spec.selected))
   el.dataset.dimmed = String(Boolean(spec.dimmed))
+  if (spec.dayId) el.dataset.dayId = spec.dayId
+  else delete el.dataset.dayId
+  if (spec.kind === "transit-node") {
+    el.style.borderColor = spec.tone?.edge ?? "var(--ink-2)"
+    return
+  }
+  el.dataset.selected = String(Boolean(spec.selected))
   el.dataset.hovered = String(Boolean(spec.hovered))
   el.dataset.peer = String(Boolean(spec.peerColor))
   el.dataset.peerDragging = String(Boolean(spec.peerDragging))
   el.dataset.doubleDigit = String((spec.label?.length ?? 0) > 1)
-  if (spec.dayId) el.dataset.dayId = spec.dayId
-  else delete el.dataset.dayId
   el.style.setProperty("--marker-fill", spec.tone?.fill ?? "var(--brand)")
   el.style.setProperty("--marker-on", spec.tone?.on ?? "var(--on-brand)")
   el.style.setProperty("--marker-edge", spec.tone?.edge ?? "var(--brand-text)")

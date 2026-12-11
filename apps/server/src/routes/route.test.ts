@@ -3,13 +3,14 @@ import { createServer, request, type Server } from "node:http"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { getRequestListener } from "@hono/node-server"
-import { OptimizeResponseSchema, PathResponseSchema } from "@route-atlas/core"
+import { LegsResponseSchema, OptimizeResponseSchema, PathResponseSchema } from "@route-atlas/core"
+import { estimateLeg } from "@route-atlas/core/geo"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { createApp } from "../app"
 import { createDatabase, type ServerDatabase } from "../db/client"
-import { apiUsage, geoCache } from "../db/schema"
+import { apiUsage, geoCache, legCache } from "../db/schema"
 import { parseServerEnv } from "../env"
-import { A, B, C } from "../geo/fixtures/routes"
+import { A, B, C, routeResponse, transitPlan } from "../geo/fixtures/routes"
 import { createMockGeoProvider, mockRoute } from "../geo/mock"
 import { RouteScheduler } from "../geo/scheduler"
 import { createGeoService } from "../geo/service"
@@ -75,6 +76,141 @@ async function replaceGeo(geo: ReturnType<typeof createGeoService>) {
   await app.collab.destroy()
   app = createApp({ env, database, now: () => now, geo })
 }
+
+describe("M13 transit HTTP contract", () => {
+  it("returns deterministic walk/subway/walk geometry and leaves a failed adjacent pair in place", async () => {
+    const provider = createMockGeoProvider({
+      fault: (_mode, from) => (from.lat === B.lat ? "no_route" : undefined),
+    })
+    const matrix = vi.spyOn(provider, "matrix")
+    await replaceGeo(createGeoService(database, env, { provider, now: () => now }))
+    const body = { mode: "transit", points: [A, B, C] }
+    const response = await post("path", body)
+    expect(response.status).toBe(200)
+    const { legs } = PathResponseSchema.parse(await response.json())
+    expect(legs).toMatchObject([
+      {
+        ...mockRoute("transit", A, B),
+        geometrySource: "mock",
+        source: "estimate",
+        transitSteps: [
+          { kind: "walk" },
+          { kind: "ride", vehicle: "SUBWAY", color: "#00847F" },
+          { kind: "walk" },
+        ],
+      },
+      { geometrySource: "unavailable", path: null, reason: "no_route", source: "estimate" },
+    ])
+    expect(legs[1]).not.toHaveProperty("transitSteps")
+    const again = PathResponseSchema.parse(await (await post("path", body)).json())
+    expect(again.legs).toEqual(legs)
+    expect(mockRoute("transit", B, A)).not.toEqual(mockRoute("transit", A, B))
+    expect(database.db.select().from(geoCache).all()).toHaveLength(1)
+    expect(matrix).not.toHaveBeenCalled()
+  })
+
+  it("bills a shared transit miss and its retry, serves cached legs, and optimizes wholly by estimate", async () => {
+    const tencentEnv = {
+      ...env,
+      GEO_PROVIDER: "tencent" as const,
+      TENCENT_WS_KEY: "test-key",
+      TENCENT_WS_SK: "test-sk",
+      GEO_DAILY_LIMIT_ROUTE_TRANSIT: 2,
+    }
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(Response.json({ status: 120 }))
+      .mockImplementation(async (url) =>
+        Response.json(
+          new URL(String(url)).pathname === "/ws/direction/v1/transit/"
+            ? { status: 0, result: { routes: [transitPlan] } }
+            : routeResponse,
+        ),
+      )
+    const sleep = vi.fn().mockResolvedValue(undefined)
+    await replaceGeo(
+      createGeoService(database, tencentEnv, {
+        now: () => now,
+        fetch,
+        sleep,
+        routeScheduler: new RouteScheduler(1000, 1),
+      }),
+    )
+    const body = { mode: "transit", points: [A, B, C] }
+    const summaries = async () =>
+      LegsResponseSchema.parse(await (await post("legs", body)).json()).legs
+    const before = await summaries()
+    expect(before).toEqual(
+      body.points.slice(1).map((to, i) => {
+        const { distanceM, durationS } = estimateLeg("transit", body.points[i], to)
+        return {
+          distanceM: Math.round(distanceM),
+          durationS: Math.round(durationS),
+          source: "estimate",
+        }
+      }),
+    )
+    expect(fetch).not.toHaveBeenCalled()
+
+    const [first, duplicate] = await Promise.all([
+      post("path", { ...body, points: [A, B] }),
+      post("path", { ...body, points: [A, B] }),
+    ])
+    const result = PathResponseSchema.parse(await first.json())
+    expect(PathResponseSchema.parse(await duplicate.json())).toEqual(result)
+    expect(result.legs[0]).toMatchObject({
+      geometrySource: "road",
+      distanceM: 2250,
+      durationS: 1110,
+      expiresAt: now + 15 * 60_000,
+    })
+    const mixed = await post("path", body)
+    expect(mixed.status).toBe(200)
+    expect(PathResponseSchema.parse(await mixed.json()).legs).toMatchObject([
+      result.legs[0],
+      { geometrySource: "unavailable", source: "estimate", reason: "quota" },
+    ])
+    expect(await summaries()).toEqual([
+      { distanceM: 2250, durationS: 1110, source: "road" },
+      before[1],
+    ])
+    const optimization = await post("optimize", { ...optimizeBody, mode: "transit" })
+    expect(optimization.status).toBe(200)
+    const optimized = OptimizeResponseSchema.parse(await optimization.json())
+    expect(optimized.source).toBe("estimate")
+    const byId = new Map(optimizeBody.points.map((point) => [point.id, point]))
+    for (const [ids, totals] of [
+      [optimizeBody.points.map((point) => point.id), optimized.before],
+      [optimized.order, optimized.after],
+    ] as const) {
+      const points = ids.map((id) => {
+        const point = byId.get(id)
+        if (!point) throw new Error("Unknown stop in optimized order")
+        return point
+      })
+      const estimates = points.slice(1).map((to, i) => estimateLeg("transit", points[i], to))
+      expect(totals.distanceM).toBeCloseTo(estimates.reduce((sum, cell) => sum + cell.distanceM, 0))
+      expect(totals.durationS).toBeCloseTo(estimates.reduce((sum, cell) => sum + cell.durationS, 0))
+    }
+    expect(fetch.mock.calls.map(([url]) => new URL(String(url)).pathname)).toEqual([
+      "/ws/direction/v1/transit/",
+      "/ws/direction/v1/transit/",
+    ])
+    expect(sleep).toHaveBeenCalledExactlyOnceWith(1000)
+    expect(database.db.select().from(apiUsage).all()).toMatchObject([
+      { service: "route:transit", count: 2 },
+    ])
+    expect(database.db.select().from(legCache).all()).toEqual([])
+    expect(
+      PathResponseSchema.parse(
+        await (await post("path", { points: [A, B], mode: "walking" })).json(),
+      ).legs[0],
+    ).toMatchObject({ geometrySource: "road" })
+    now += 15 * 60_000
+    expect(await summaries()).toEqual(before)
+    expect(fetch).toHaveBeenCalledTimes(3)
+  })
+})
 
 describe("M6 route HTTP contract", () => {
   it.each(["path", "optimize"])(
@@ -142,7 +278,7 @@ describe("M6 route HTTP contract", () => {
   it("validates mode, count, coordinates, unique ids and lock flags", async () => {
     for (const points of [[A], Array(42).fill(A), [A, { lat: 91, lng: 104 }]])
       expect((await post("path", { mode: "walking", points })).status).toBe(400)
-    expect((await post("path", { ...pathBody, mode: "transit" })).status).toBe(400)
+    expect((await post("path", { ...pathBody, mode: "flying" })).status).toBe(400)
     expect(
       (await post("optimize", { ...optimizeBody, points: Array(3).fill(optimizeBody.points[0]) }))
         .status,

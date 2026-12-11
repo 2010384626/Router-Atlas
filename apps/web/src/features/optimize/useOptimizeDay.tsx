@@ -50,7 +50,10 @@ export function useOptimizeDay(
       running: (dayId) => useTripUi.setState({ optimizingDayId: dayId }),
       preview: (preview) => useTripUi.setState({ optimizePreview: preview }),
       changed: () => notify.message(i18n.t("optimize.changed")),
-      unchanged: () => notify.message(i18n.t("optimize.noImprovement")),
+      unchanged: (mode) =>
+        notify.message(
+          i18n.t(mode === "transit" ? "optimize.noTransitImprovement" : "optimize.noImprovement"),
+        ),
       failed: (error) => notify.message(i18n.t(`errors.${errorCode(error)}`)),
       committed: (result, step) => {
         const announce = () =>

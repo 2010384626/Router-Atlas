@@ -6,11 +6,13 @@ export const PATH_CACHE_MAX_ENTRIES = 500
 export const PATH_CACHE_MAX_BYTES = 16 * 1024 * 1024
 const sizes = new WeakMap<PathCacheEntry, number>()
 
-/** Geometry is ASCII JSON. Measure each immutable Query value once, not on pointer moves. */
+const encoder = new TextEncoder()
+
+/** Transit line/station names may be non-ASCII. Measure wire bytes once per immutable value. */
 function bytes(entry: PathCacheEntry): number {
   let size = sizes.get(entry)
   if (size === undefined) {
-    size = JSON.stringify(entry).length
+    size = encoder.encode(JSON.stringify(entry)).byteLength
     sizes.set(entry, size)
   }
   return size

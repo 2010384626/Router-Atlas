@@ -11,12 +11,14 @@ const AMAP_MODE: Record<TravelMode, string> = {
   driving: "car",
   walking: "walk",
   bicycling: "ride",
+  transit: "bus",
 }
 
 const TENCENT_MODE: Record<TravelMode, string> = {
   driving: "drive",
   walking: "walk",
   bicycling: "bike",
+  transit: "bus",
 }
 
 /** Replace lone UTF-16 surrogates so user text cannot make encodeURIComponent throw. */
@@ -50,14 +52,19 @@ export function buildNavLinks(
       }
 
     case "baidu": {
-      // Direction requires origin on web, Android and iOS. All three document marker
-      // with lat,lng and gcj02, so hand off the place without assuming an origin or mode.
+      // Web direction requires an explicit origin: keep the place pin as the web fallback.
+      // Native transit uses Baidu's current-location token (iOS 7.1+ and Harmony URI docs).
+      // Bare GCJ-02 lat,lng is documented on all three native clients.
       // https://lbsyun.baidu.com/docs/webapi?title=mapadjustment/uri/web
       // https://lbsyun.baidu.com/docs/webapi?title=mapadjustment/uri/andriod
       // https://lbsyun.baidu.com/docs/webapi?title=mapadjustment/uri/ios
       const marker = `location=${dest.lat},${dest.lng}&title=${name}&content=${name}`
+      const native =
+        mode === "transit"
+          ? `direction?origin=${encodeValue("我的位置")}&destination=${dest.lat},${dest.lng}&mode=transit`
+          : `marker?${marker}`
       return {
-        scheme: `baidumap://map/marker?${marker}&coord_type=gcj02&src=webapp.routeatlas.web`,
+        scheme: `baidumap://map/${native}&coord_type=gcj02&src=webapp.routeatlas.web`,
         web: `https://api.map.baidu.com/marker?${marker}&output=html&coord_type=gcj02&src=webapp.routeatlas.web`,
       }
     }

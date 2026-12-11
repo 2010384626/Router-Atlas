@@ -23,6 +23,7 @@ import {
   LOCAL_ORIGIN,
   OptimizeResponseSchema,
   PathResponseSchema,
+  TRAVEL_MODES,
   toSnapshot,
   updateStop,
 } from "@route-atlas/core"
@@ -34,7 +35,6 @@ const ROOT = fileURLToPath(new URL("..", import.meta.url))
 const ENTRY = join(ROOT, "apps", "server", "dist", "index.js")
 const DB_NAME = "verification.sqlite"
 const EXCLUDED_PORTS = new Set([5173, 5174, 5175, 8787, 8788, 8790])
-const MODES = ["driving", "walking", "bicycling"]
 const PLACES = [
   { name: "Verification A", address: "", lat: 30.65, lng: 104.06 },
   { name: "Verification C", address: "", lat: 30.67, lng: 104.08 },
@@ -374,7 +374,7 @@ function snapshotOf(state) {
   }
 }
 
-function pathCheck(response) {
+function pathCheck(mode, response) {
   check(PathResponseSchema.safeParse(response).success, "Invalid path response schema")
   equal(response.legs.length, POINTS.length - 1, "Incorrect path segment count")
   for (const [index, leg] of response.legs.entries()) {
@@ -383,6 +383,14 @@ function pathCheck(response) {
       leg.path.length >= 3 && leg.distanceM > 0 && leg.durationS > 0,
       "Missing bent mock geometry or route totals",
     )
+    if (mode === "transit") {
+      equal(
+        leg.transitSteps?.map((step) => step.kind),
+        ["walk", "ride", "walk"],
+        "Missing transit steps",
+      )
+      equal(leg.expiresAt - leg.fetchedAt, 900_000, "Incorrect transit cache TTL")
+    }
     equal(leg.path[0], POINTS[index], "Path start mismatch")
     equal(leg.path.at(-1), POINTS[index + 1], "Path end mismatch")
     check(leg.expiresAt > Date.now(), "Path was already expired")
@@ -456,6 +464,7 @@ async function verify() {
     GEO_DAILY_LIMIT_ROUTE_DRIVING: "200",
     GEO_DAILY_LIMIT_ROUTE_WALKING: "200",
     GEO_DAILY_LIMIT_ROUTE_BICYCLING: "200",
+    GEO_DAILY_LIMIT_ROUTE_TRANSIT: "200",
     GEO_ROUTE_QPS: "1",
     GEO_ROUTE_CONCURRENCY: "2",
   }
@@ -651,7 +660,7 @@ async function verify() {
 
   stage = "production mock route endpoints"
   const cache = new Map()
-  for (const mode of MODES) {
+  for (const mode of TRAVEL_MODES) {
     const input = { mode, points: POINTS }
     const response = (
       await api("Mock route path", "/route/path", {
@@ -660,7 +669,7 @@ async function verify() {
         body: input,
       })
     ).body
-    pathCheck(response)
+    pathCheck(mode, response)
     cache.set(mode, response)
     const legs = (
       await api("Same-source route totals", "/route/legs", {
@@ -706,7 +715,9 @@ async function verify() {
   ]) {
     await api("Unauthenticated route", path, { method: "POST", body, status: 401 })
   }
-  pass("production route/path + legs in all 3 mock modes; locked-endpoint optimization and auth")
+  pass(
+    "production route/path + legs in all four modes, including transit steps; locked-endpoint optimization and auth",
+  )
 
   stage = "graceful shutdown with live clients"
   // Last accepted edits are immediately followed by stop, with no debounce sleep or REST read
@@ -736,7 +747,9 @@ async function verify() {
 
   stage = "SQLite durable state"
   storedCheck(filename, tripId, expected, cache)
-  pass("SQLite WAL/integrity, full Yjs snapshot, list metadata and 9 atomic route cache entries")
+  pass(
+    "SQLite WAL/integrity, full Yjs snapshot, list metadata and atomic route cache entries for every mode",
+  )
 
   stage = "restart and persisted invitations"
   const second = await startServer(env)
@@ -791,7 +804,7 @@ async function verify() {
     2_000,
   )
   await acknowledged(freshB)
-  for (const mode of MODES) {
+  for (const mode of TRAVEL_MODES) {
     const response = (
       await api("Restarted route cache", "/route/path", {
         cookie: owner.cookie,
@@ -803,7 +816,7 @@ async function verify() {
     equal(response, cache.get(mode), "Restart recomputed or corrupted a persisted route path")
   }
   pass(
-    "fresh authenticated clients still sync; all 9 cached paths retain geometry, totals and timestamps",
+    "fresh authenticated clients still sync; all cached paths retain geometry, transit steps, totals and timestamps",
   )
   await stopServer(second)
   equal(freshA.closeCode, 1001, "Restarted owner socket did not close gracefully")
@@ -885,7 +898,7 @@ if (failure) {
 } else {
   pass("all owned clients/processes closed; isolated SQLite directory removed")
   console.log(
-    `SUMMARY PASS: ${passed} stages; 2 production starts, 2 graceful stops, 3 mock route modes, 9 persisted paths.`,
+    `SUMMARY PASS: ${passed} stages; 2 production starts, 2 graceful stops, ${TRAVEL_MODES.length} mock route modes, ${TRAVEL_MODES.length * (POINTS.length - 1)} persisted paths.`,
   )
   console.log(
     "NOTE: IPC-to-SIGTERM-handler compatibility only; no TLS/browser-cookie or OS/container-signal claim. Those require verify:deployment against the real container.",

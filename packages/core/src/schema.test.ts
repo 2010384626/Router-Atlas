@@ -62,11 +62,11 @@ describe("basic schemas", () => {
     }
   })
 
-  it("TravelModeSchema accepts the three modes only", () => {
-    for (const mode of ["driving", "walking", "bicycling"]) {
+  it("TravelModeSchema accepts the four modes only", () => {
+    for (const mode of ["driving", "walking", "bicycling", "transit"]) {
       expect(TravelModeSchema.safeParse(mode).success).toBe(true)
     }
-    expect(TravelModeSchema.safeParse("transit").success).toBe(false)
+    expect(TravelModeSchema.safeParse("flight").success).toBe(false)
   })
 
   it("PlaceSchema makes category optional", () => {
@@ -188,7 +188,8 @@ describe("route bodies", () => {
     expect(LegsBodySchema.safeParse({ mode: "walking", points: at(41) }).success).toBe(true)
     expect(LegsBodySchema.safeParse({ mode: "walking", points: at(1) }).success).toBe(false)
     expect(LegsBodySchema.safeParse({ mode: "walking", points: at(42) }).success).toBe(false)
-    expect(LegsBodySchema.safeParse({ mode: "transit", points: at(2) }).success).toBe(false)
+    expect(LegsBodySchema.safeParse({ mode: "transit", points: at(2) }).success).toBe(true)
+    expect(LegsBodySchema.safeParse({ mode: "flight", points: at(2) }).success).toBe(false)
   })
 
   it("OptimizeBodySchema takes 3–40 points with unique ids and both lock flags", () => {
