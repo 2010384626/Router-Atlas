@@ -716,6 +716,9 @@
 **完成**
 
 - 代码提交：`d2c57cc feat: 完成 M11 Portal 双主题响应式首页与双尺寸品牌体系`。先通过完整检查、端到端、视觉基线与生产验证再提交，随后追加本段。
+- **视觉评审微调收口（`5ec0fff`、`6bcbdc1`）**：
+  - `5ec0fff`（`fix(web): 保持量化线场四角星尖端锐利轮廓`）：`paintField.ts` 在绘制轨道线场前将 `surface` 网格的 `star` 置 `0`，避免 `levelAt` 预先削弱四角星四个尖端附近栅格造成方形缺口；完全依赖不透明 `destination-out` 按 `STAR_PATH` 精确裁切。
+  - `6bcbdc1`（`fix(web): 恢复量化线场四角星内部浅色背景细线`）：在 `destination-out` 镂空后切回 `source-over` 并 `ctx.clip(star)`，补绘 `aperture` 背景栅格（`light: 0, star: 0`），使星内保留与 `/auth` 海报一致的浅色竖向细线（`#ECF7FF35`）且保持四处尖端锐利；同步重生成 `share.png`、更新单测 / `m11-brand.spec.ts` / `/dev/kit` 视觉快照，并通过 `npm run check`（66 文件 / 997 用例）、`m11-brand.spec.ts`（4/4）与 `npm run e2e:visual`（22/22），用户验收满意。
 - **Portal 满屏天幕双主题响应式首页**：接入白天（`hero-portal-sky`）与黑夜（`hero-portal-night-2`）两套三宽度 WebP 响应资产（`768` / `1080` / 原尺寸），通过 `<picture>` 与延展天空渐变 + 渐隐 `mask-image` 在桌面（`1440×900`）、平板（`768×1024`）与手机（`390×844`）三档视口保证探险机器人完整入画；移除副标题与三栏介绍，保留居中无逗号双行中英衬线主标题、纯白胶囊主 CTA、手机折叠抽屉导航及“我的行程”双主题网格。
 - **双尺寸品牌体系与量化线场 `<QuantizedEmblem />`**：
   - 顶栏小尺寸扁平 SVG `<BrandMark />` 与大尺寸 Canvas `<QuantizedEmblem />` 共用 `apps/web/src/components/brand/geometry.ts` 的 64 单位 `-30°` 倾斜椭圆 + 居中四角星母版。
