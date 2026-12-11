@@ -21,7 +21,7 @@ for (const compact of [false, true]) {
     const workspace = page.getByTestId("home-workspace")
     await expect(newCard).toBeVisible()
     await expect(list).not.toBeInViewport()
-    await expect(page.getByTestId("home-sign-in")).toBeDisabled()
+    await expect(page.getByTestId("home-sign-in")).toBeEnabled()
     await openNavigation(page, compact)
     await workspace.press("Enter")
     await expect(city).toBeVisible()

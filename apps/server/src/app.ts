@@ -67,7 +67,10 @@ export function createApp({
     }),
   )
   api.route("/", healthRoutes)
-  api.route("/", createAuthRoutes(identity))
+  api.route(
+    "/",
+    createAuthRoutes({ ...identity, limiter, revokeGuest: (id) => collab.revokeGuest(id) }),
+  )
   api.use("*", sessionMiddleware(database, sessions, now))
   api.route("/", createMeRoutes(identity))
   api.route("/", createTripRoutes({ ...identity, collab }))

@@ -86,6 +86,10 @@ sudo certbot certonly --webroot -w /var/www/acme -d trips.example.com --non-inte
 
 Caddy 不启用访问日志，并排除含完整 URI 的 HTTP 错误日志；Nginx 本域访问日志关闭、错误级别 crit。保留应用机器码、证书和启动诊断；不要记录 Cookie、邀请路径、签名 URL 或完整坐标串。
 
+**账号限流（M12）**：注册和登录按客户端 IP 共用每分钟 10 次的额度。直接启动 Node 时使用 TCP 对端；Compose 中 `AUTH_TRUSTED_PROXY=caddy`，只有该受信对端传来的单个 `X-Forwarded-For` 会被使用。独立 Caddy 用连接来源覆写此头，不保留访客自填的地址。
+
+在上面的 **Nginx 共存模式**，先让 Nginx 按示例覆写 `X-Forwarded-For`（仅对已核实的 Cloudflare 对端采用其客户端地址），然后在私有 Compose 环境中设 `RA_CADDY_NGINX_PEER` 为 **Caddy 实际看到的宿主机代理的单个地址**（`/32` 或 `/128`；桥接模式可用 `docker network inspect <项目名>_default --format '{{(index .IPAM.Config 0).Gateway}}'` 核对）。保持 Caddy 只发布到 loopback；不要填整个私网、Cloudflare 网段或通配符。未确认可信链前保持默认：不同访客可能共享代理限额，但不能靠自填头绕过。更改后按升级步骤验证并重载代理。旧部署在引入账号密码前，应将边缘到源站也改为受验证的 HTTPS；历史 HTTP 回源不能保护这段链路上的密码。此次改代码不更改线上 TLS 设置。
+
 ## 5. 日常运维与升级
 
 当前部署路径 `/opt/route-atlas/current`、私有配置 `/opt/route-atlas/config/production.env`，Compose 项目名 `route-atlas`：

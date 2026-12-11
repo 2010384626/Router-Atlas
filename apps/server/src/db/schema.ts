@@ -2,6 +2,9 @@ import { blob, index, integer, primaryKey, real, sqliteTable, text } from "drizz
 
 export const users = sqliteTable("users", {
   id: text("id").primaryKey(),
+  username: text("username").unique(),
+  passwordHash: text("password_hash"),
+  isGuest: integer("is_guest", { mode: "boolean" }).notNull().default(true),
   nickname: text("nickname").notNull(),
   color: integer("color").notNull(),
   email: text("email").unique(),

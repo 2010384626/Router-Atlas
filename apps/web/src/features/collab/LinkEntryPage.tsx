@@ -1,10 +1,11 @@
-import type { JoinResponse, Me } from "@route-atlas/core"
+import type { JoinResponse } from "@route-atlas/core"
 import { Link2 } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useNavigate, useParams } from "react-router"
 import { Button } from "@/components/ui/button"
-import { api, ensureGuest, errorCode } from "@/lib/api"
+import { acceptTransfer } from "@/features/auth/session"
+import { api, errorCode } from "@/lib/api"
 import { queryClient } from "@/lib/query"
 
 /** One promise per entry, including StrictMode's effect replay: transfer tokens are single-use. */
@@ -33,13 +34,7 @@ function LinkEntry({ kind, token }: { kind: "join" | "transfer"; token: string }
           await queryClient.invalidateQueries({ queryKey: ["trips"] })
           return `/trip/${joined.tripId}`
         }
-        // Finish any initial guest-cookie creation before replacing that cookie. Abort old
-        // identity queries so a late response cannot restore the previous user's cache.
-        await ensureGuest()
-        await queryClient.cancelQueries()
-        const me = await api<Me>(`/auth/transfer/${encodeURIComponent(token)}`, { method: "POST" })
-        queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== "me" })
-        queryClient.setQueryData(["me"], me)
+        await acceptTransfer(token)
         return "/"
       })()
     }

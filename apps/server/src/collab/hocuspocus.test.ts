@@ -266,7 +266,7 @@ describe("M5 authenticated collaboration over real WebSockets", () => {
     const second = await trip(owner.cookie)
     const valid = await ticket(owner.cookie, first.id)
     const forged = await new SessionManager(env, () => clock).wsToken(
-      outsider.user.id,
+      outsider.user,
       first.id,
       "owner",
     )
@@ -394,6 +394,33 @@ describe("M5 authenticated collaboration over real WebSockets", () => {
     expect(toSnapshot(observer.doc).stopCount).toBe(0)
   })
 
+  it.each(["register", "login"] as const)(
+    "retires live guest sockets and old WS tickets on %s without disconnecting collaborators",
+    async (action) => {
+      const owner = await guest()
+      const editor = await guest()
+      const credentials = { username: "cloud_account", password: "a sample password" }
+      if (action === "login")
+        expect((await request("/auth/register", "", "POST", credentials)).status).toBe(201)
+      const found = await trip(owner.cookie)
+      await joinTrip(editor.cookie, found.editUrl)
+      const staleTicket = await ticket(owner.cookie, found.id)
+      const previous = await connect(owner.cookie, found.id)
+      const collaborator = await connect(editor.cookie, found.id)
+      await previous.accepted((doc) => addPlace(doc))
+      const response = await request(`/auth/${action}`, owner.cookie, "POST", credentials)
+      expect(response.status).toBe(action === "register" ? 201 : 200)
+      expect((await previous.close).code).toBe(1008)
+      const retry = await new TestClient(`trip:${found.id}`).authenticate(staleTicket)
+      expect(retry.permissionDenied).toBe("FORBIDDEN")
+      const cookie = response.headers.get("set-cookie")?.split(";")[0] ?? ""
+      const account = await connect(cookie, found.id)
+      expect(toSnapshot(account.doc).stopCount).toBe(1)
+      await collaborator.accepted((doc) => addPlace(doc))
+      await vi.waitFor(() => expect(toSnapshot(account.doc).stopCount).toBe(2))
+    },
+  )
+
   it("rejects editor title mutations but accepts owner historical/offline edits", async () => {
     const owner = await guest()
     const editor = await guest()
@@ -456,7 +483,7 @@ describe("M5 authenticated collaboration over real WebSockets", () => {
     expect(Buffer.from(Y.encodeStateAsUpdate(serverDoc(found.id)))).toEqual(before)
     expect(observer.doc.getMap("padding").has("overflow")).toBe(false)
     await observer.accepted((doc) => addPlace(doc))
-    const persistedResult = await app.collab.readDocument(found.id, owner.user.id)
+    const persistedResult = await app.collab.readDocument(found.id, owner.user)
     expect(persistedResult.state.byteLength).toBeLessThan(LIMITS.docBytesMax)
     const stored = persisted(found.id)
     expect(stored.getMap("padding").has("overflow")).toBe(false)

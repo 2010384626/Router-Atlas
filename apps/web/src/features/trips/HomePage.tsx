@@ -1,11 +1,13 @@
 import { Smartphone } from "lucide-react"
-import { lazy, Suspense, useState } from "react"
+import { lazy, Suspense, useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
+import { useLocation } from "react-router"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { errorCode } from "@/lib/api"
 import type { HomeTripAction } from "./HomeDialogs"
 import { HomeHeader } from "./HomeHeader"
+import { HomeIdentity } from "./HomeIdentity"
 import { HomeIntro } from "./HomeIntro"
 import { HomeTripList } from "./HomeTripList"
 import { useTrips } from "./queries"
@@ -21,6 +23,13 @@ const HomeDialogs = lazy(() =>
 export function HomePage() {
   const { t } = useTranslation()
   const trips = useTrips()
+  const location = useLocation()
+  useEffect(() => {
+    if (location.hash !== "#my-trips") return
+    const list = document.getElementById("my-trips")
+    list?.scrollIntoView()
+    list?.focus({ preventScroll: true })
+  }, [location])
   const [creating, setCreating] = useState(false)
   const [transferring, setTransferring] = useState(false)
   const [interactiveRequested, setInteractiveRequested] = useState(false)
@@ -46,6 +55,12 @@ export function HomePage() {
         header={
           <HomeHeader
             onCreate={create}
+            identity={
+              <HomeIdentity
+                onTransfer={transfer}
+                onInteract={() => setInteractiveRequested(true)}
+              />
+            }
             recentTripId={trips.data?.[0]?.id}
             pending={trips.isPending}
           />

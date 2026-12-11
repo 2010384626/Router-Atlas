@@ -23,6 +23,7 @@ interface CollaborationActions {
   canShare?: boolean
   onShare?: () => void
   onTransfer?: () => void
+  account?: ReactNode
 }
 
 export interface TopRightClusterProps extends CollaborationActions {
@@ -42,6 +43,7 @@ export function TopRightCluster({
   canShare = true,
   onShare,
   onTransfer,
+  account,
 }: TopRightClusterProps) {
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -54,6 +56,7 @@ export function TopRightCluster({
       )}
     >
       {peers.length > 0 && <AvatarGroup users={peers} max={4} className="ps-1 pe-0.5" />}
+      {account}
       {/* 这个胶囊只在桌面布局出现：手机宽度下也保持 36px，不随 Button 长到 44px */}
       {canShare && (
         <Button
@@ -112,6 +115,7 @@ export function MobileMoreMenu({
   onShare,
   onTransfer,
   peers = [],
+  account,
 }: CollaborationActions & { className?: string; peers?: AvatarGroupUser[] }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -131,23 +135,8 @@ export function MobileMoreMenu({
         }
       />
       <DropdownMenuContent align="end" className="min-w-64">
-        {peers.length > 0 && (
-          <>
-            <div className="flex items-center justify-between gap-4 px-3 py-2">
-              <span className="text-label text-ink-2">{t("a11y.collaborators")}</span>
-              <AvatarGroup users={peers} max={4} />
-            </div>
-            <DropdownMenuSeparator />
-          </>
-        )}
-        {canShare && (
-          <>
-            <DropdownMenuItem icon={<Share />} data-testid="menu-share" onClick={onShare}>
-              {t("share.button")}
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-          </>
-        )}
+        <MobileCollaborationItems peers={peers} canShare={canShare} onShare={onShare} />
+        {account}
         <ThemeMenuRow />
         <LanguageMenuRow />
         <DropdownMenuSeparator />
@@ -167,6 +156,39 @@ export function MobileMoreMenu({
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+  )
+}
+
+export function MobileCollaborationItems({
+  peers,
+  canShare,
+  onShare,
+}: {
+  peers: AvatarGroupUser[]
+  canShare: boolean
+  onShare?: () => void
+}) {
+  const { t } = useTranslation()
+  return (
+    <>
+      {peers.length > 0 && (
+        <>
+          <div className="flex items-center justify-between gap-4 px-3 py-2">
+            <span className="text-label text-ink-2">{t("a11y.collaborators")}</span>
+            <AvatarGroup users={peers} max={4} />
+          </div>
+          <DropdownMenuSeparator />
+        </>
+      )}
+      {canShare && (
+        <>
+          <DropdownMenuItem icon={<Share />} data-testid="menu-share" onClick={onShare}>
+            {t("share.button")}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+        </>
+      )}
+    </>
   )
 }
 
@@ -228,7 +250,7 @@ function MenuSetting<T extends string>({
   )
 }
 
-function LanguageMenuRow() {
+export function LanguageMenuRow() {
   const { t } = useTranslation()
   const lang = useLang()
   return (
@@ -251,7 +273,7 @@ function LanguageMenuRow() {
   )
 }
 
-function ThemeMenuRow() {
+export function ThemeMenuRow() {
   const { t } = useTranslation()
   const theme = useTheme()
   const setTheme = useThemeStore((s) => s.setTheme)

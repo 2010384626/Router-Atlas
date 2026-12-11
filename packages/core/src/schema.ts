@@ -20,6 +20,9 @@ export const LIMITS = {
   /** 昵称（字） */
   nicknameMin: 1,
   nicknameMax: 20,
+  usernameMin: 3,
+  usernameMax: 24,
+  passwordMin: 8,
   daysMax: 30,
   stopsPerDayMax: 40,
   /** 单个行程站点总数（含候选池） */
@@ -123,9 +126,27 @@ export const PatchMeBodySchema = z.object({
 })
 export type PatchMeBody = z.infer<typeof PatchMeBodySchema>
 
-/** GET /me、POST /auth/guest 的响应 */
+const UsernameSchema = z
+  .string()
+  .min(LIMITS.usernameMin)
+  .max(LIMITS.usernameMax)
+  .regex(/^[a-zA-Z0-9_-]+$/)
+  .toLowerCase()
+const PasswordSchema = z.string().refine((value) => codePointLength(value) >= LIMITS.passwordMin)
+
+/** Passwords are neither trimmed nor case-folded. Only the username is canonicalized. */
+export const LoginBodySchema = z.object({ username: UsernameSchema, password: PasswordSchema })
+export type LoginBody = z.infer<typeof LoginBodySchema>
+export const RegisterBodySchema = LoginBodySchema.extend({
+  nickname: PatchMeBodySchema.shape.nickname.optional(),
+})
+export type RegisterBody = z.infer<typeof RegisterBodySchema>
+
+/** Public profile returned by /me and the identity endpoints. */
 export const MeSchema = z.object({
   id: z.string(),
+  username: UsernameSchema.nullable(),
+  isGuest: z.boolean(),
   nickname: z.string(),
   /** 协作者色号（DESIGN.md §2.5） */
   color: z

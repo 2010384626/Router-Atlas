@@ -25,6 +25,7 @@ export function staticJavaScriptFiles(manifest, entries = ["index.html"]) {
 export function assertLazyBoundaries(manifest) {
   const entryFiles = new Set(staticJavaScriptFiles(manifest))
   for (const key of [
+    "src/features/auth/AuthPage.tsx",
     "src/app/routes/trip.tsx",
     "src/features/map/adapters/tencent.ts",
     "src/features/map/adapters/mock.ts",

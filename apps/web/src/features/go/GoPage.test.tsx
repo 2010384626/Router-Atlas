@@ -55,7 +55,7 @@ async function render() {
 }
 function authorize(role: TripDetail["role"] = "viewer") {
   state.detail.data = { id: "authorized", title: "Trip", role, initialState: "AA==" }
-  state.me.data = { id: "person", nickname: "Traveler", color: 0 }
+  state.me.data = { id: "person", nickname: "Traveler", color: 0, isGuest: true, username: null }
 }
 
 describe("GoPage membership boundary", () => {

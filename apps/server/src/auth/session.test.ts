@@ -22,7 +22,7 @@ describe("production session Cookie transport policy", () => {
       }),
     )
     const app = new Hono().post("/session", async (c) => {
-      await manager.set(c, "fixture-user")
+      await manager.set(c, { id: "fixture-user", isGuest: true })
       return c.json({ ok: true })
     })
     // Both the actual request URL and proxy/Host headers are deliberately untrusted.

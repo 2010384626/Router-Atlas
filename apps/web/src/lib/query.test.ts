@@ -4,8 +4,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("./i18n", () => ({ i18n: { resolvedLanguage: "en" } }))
 
-const oldMe: Me = { id: "old-user", nickname: "Traveler 1000", color: 1 }
-const newMe: Me = { id: "new-user", nickname: "Traveler 2000", color: 2 }
+const oldMe: Me = {
+  id: "old-user",
+  nickname: "Traveler 1000",
+  color: 1,
+  isGuest: true,
+  username: null,
+}
+const newMe: Me = {
+  id: "new-user",
+  nickname: "Traveler 2000",
+  color: 2,
+  isGuest: true,
+  username: null,
+}
 const oldTrips = [{ id: "private-trip", title: "Private trip" }]
 const cleanup: Array<() => void> = []
 

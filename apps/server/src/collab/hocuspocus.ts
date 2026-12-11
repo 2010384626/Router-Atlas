@@ -5,6 +5,7 @@ import { LIMITS, type TripRole, toSnapshot, updateMeta } from "@route-atlas/core
 import { and, eq, isNull } from "drizzle-orm"
 import { type RawData, type WebSocket, WebSocketServer } from "ws"
 import * as Y from "yjs"
+import { type Identity, matchesIdentity } from "../auth/identity"
 import { SessionManager } from "../auth/session"
 import type { ServerDatabase } from "../db/client"
 import { tripDocs, tripMembers, trips, users } from "../db/schema"
@@ -18,7 +19,7 @@ const INVALID_MESSAGE = { code: 1008, reason: "INVALID_REQUEST" }
 const TOO_LARGE = { code: 1009, reason: "PAYLOAD_TOO_LARGE" }
 
 interface CollabContext {
-  uid?: string
+  identity?: Identity
   tripId?: string
 }
 
@@ -93,20 +94,25 @@ export class CollaborationServer {
       maxPendingDocuments: 4,
       onAuthenticate: async ({ token, documentName, connectionConfig }) => {
         const context = await this.authenticate(token, documentName)
-        connectionConfig.readOnly = this.membership(context.tripId, context.uid).role === "viewer"
+        connectionConfig.readOnly =
+          this.membership(context.tripId, context.identity).role === "viewer"
         return context
       },
       onTokenSync: async ({ token, documentName, context, connection, connectionConfig }) => {
         const next = await this.authenticate(token, documentName)
-        if (next.uid !== context.uid) this.reject(connection, ACCESS_DENIED)
-        connection.readOnly = this.membership(next.tripId, next.uid).role === "viewer"
+        if (
+          next.identity.id !== context.identity?.id ||
+          next.identity.isGuest !== context.identity?.isGuest
+        )
+          this.reject(connection, ACCESS_DENIED)
+        connection.readOnly = this.membership(next.tripId, next.identity).role === "viewer"
         connectionConfig.readOnly = connection.readOnly
         return next
       },
       onLoadDocument: async ({ documentName, context }) => {
         if (this.stopping || !DOCUMENT_NAME.test(documentName)) throw ACCESS_DENIED
         const tripId = documentName.slice(5)
-        this.membership(tripId, context.uid)
+        this.membership(tripId, context.identity)
         const stored = options.database.db
           .select()
           .from(tripDocs)
@@ -123,7 +129,7 @@ export class CollaborationServer {
         try {
           if (this.stopping) throw ACCESS_DENIED
           connection.readOnly =
-            this.membership(documentName.slice(5), context.uid).role === "viewer"
+            this.membership(documentName.slice(5), context.identity).role === "viewer"
         } catch {
           this.reject(connection, ACCESS_DENIED)
         }
@@ -139,7 +145,7 @@ export class CollaborationServer {
         try {
           if (update.byteLength > COLLAB_MESSAGE_BYTES) throw TOO_LARGE
           // Never trust the role in a five-minute-old JWT, even after connection establishment.
-          const membership = this.membership(document.name.slice(5), context.uid)
+          const membership = this.membership(document.name.slice(5), context.identity)
           connection.readOnly = membership.role === "viewer"
           this.messageReleases.set(connection, release)
         } catch (error) {
@@ -151,7 +157,7 @@ export class CollaborationServer {
         if (type !== 1 && type !== 2) return // SyncStep1 carries a state vector, not a document update.
         let candidate: Y.Doc | undefined
         try {
-          const role = this.membership(document.name.slice(5), context.uid).role
+          const role = this.membership(document.name.slice(5), context.identity).role
           connection.readOnly = role === "viewer"
           candidate = candidateUpdate(document, payload)
           if (role === "viewer") {
@@ -185,7 +191,7 @@ export class CollaborationServer {
       },
       beforeHandleAwareness: async ({ connection, context, states, removedClients, document }) => {
         if (!connection) return
-        const membership = this.membership(document.name.slice(5), context?.uid)
+        const membership = this.membership(document.name.slice(5), context?.identity)
         const otherClients = new Set<number>()
         for (const peer of document.getConnections()) {
           if (peer !== connection) {
@@ -228,8 +234,8 @@ export class CollaborationServer {
     return gate
   }
 
-  private membership(tripId: string, uid: string | undefined) {
-    if (!uid) throw ACCESS_DENIED
+  private membership(tripId: string, identity: Identity | undefined) {
+    if (!identity) throw ACCESS_DENIED
     const member = this.options.database.db
       .select({
         role: tripMembers.role,
@@ -240,7 +246,7 @@ export class CollaborationServer {
       .from(tripMembers)
       .innerJoin(trips, eq(trips.id, tripMembers.tripId))
       .innerJoin(users, eq(users.id, tripMembers.userId))
-      .where(and(eq(trips.id, tripId), eq(users.id, uid), isNull(trips.deletedAt)))
+      .where(and(eq(trips.id, tripId), matchesIdentity(identity), isNull(trips.deletedAt)))
       .get()
     if (!member) throw ACCESS_DENIED
     return member
@@ -256,8 +262,8 @@ export class CollaborationServer {
     ) {
       throw ACCESS_DENIED
     }
-    this.membership(claims.tripId, claims.uid)
-    return { uid: claims.uid, tripId: claims.tripId }
+    this.membership(claims.tripId, claims.identity)
+    return { identity: claims.identity, tripId: claims.tripId }
   }
 
   private reject(connection: Connection, error: { code: number; reason: string }): never {
@@ -308,10 +314,10 @@ export class CollaborationServer {
   /** REST and WebSocket edits use one canonical document and one mutation gate. */
   private withDocument<T>(
     tripId: string,
-    uid: string,
+    identity: Identity,
     action: (document: Document, role: TripRole) => T,
   ): Promise<T> {
-    const operation = this.useDocument(tripId, uid, action)
+    const operation = this.useDocument(tripId, identity, action)
     this.directOperations.add(operation)
     void operation.then(
       () => this.directOperations.delete(operation),
@@ -322,16 +328,19 @@ export class CollaborationServer {
 
   private async useDocument<T>(
     tripId: string,
-    uid: string,
+    identity: Identity,
     action: (document: Document, role: TripRole) => T,
   ): Promise<T> {
     if (this.stopping) throw new ApiError(503, "INTERNAL", "Server is shutting down")
     try {
-      this.membership(tripId, uid)
+      this.membership(tripId, identity)
     } catch {
       throw notFound()
     }
-    const direct = await this.hocuspocus.openDirectConnection(`trip:${tripId}`, { uid, tripId })
+    const direct = await this.hocuspocus.openDirectConnection(`trip:${tripId}`, {
+      identity,
+      tripId,
+    })
     try {
       const document = direct.document
       if (!document) throw notFound()
@@ -339,7 +348,7 @@ export class CollaborationServer {
       try {
         let role: TripRole
         try {
-          role = this.membership(tripId, uid).role
+          role = this.membership(tripId, identity).role
         } catch {
           throw notFound()
         }
@@ -366,15 +375,15 @@ export class CollaborationServer {
     }
   }
 
-  readDocument(tripId: string, uid: string): Promise<{ state: Buffer; title: string }> {
-    return this.withDocument(tripId, uid, (document) => ({
+  readDocument(tripId: string, identity: Identity): Promise<{ state: Buffer; title: string }> {
+    return this.withDocument(tripId, identity, (document) => ({
       state: Buffer.from(Y.encodeStateAsUpdate(document)),
       title: toSnapshot(document).meta.title,
     }))
   }
 
-  async rename(tripId: string, uid: string, title: string): Promise<void> {
-    await this.withDocument(tripId, uid, (document, role) => {
+  async rename(tripId: string, identity: Identity, title: string): Promise<void> {
+    await this.withDocument(tripId, identity, (document, role) => {
       if (role !== "owner") throw new ApiError(403, "FORBIDDEN", "Only the owner can rename a trip")
       const scratch = new Y.Doc()
       try {
@@ -388,7 +397,7 @@ export class CollaborationServer {
         // preserves concurrent content, broadcasts normally, and reaches the normal store hook.
         document.transact(() => Y.applyUpdate(document, update), {
           source: "local",
-          context: { uid, tripId },
+          context: { identity, tripId },
         })
         this.persist(document) // REST success means durable; Hocuspocus swallows store-hook failures.
       } catch (error) {
@@ -401,14 +410,26 @@ export class CollaborationServer {
     })
   }
 
-  revoke(tripId: string, uid?: string) {
+  private revokeMatching(matches: (connection: Connection<CollabContext>) => boolean) {
     for (const connection of this.connections) {
-      if (connection.document.name !== `trip:${tripId}` || (uid && connection.context.uid !== uid))
-        continue
+      if (!matches(connection)) continue
       connection.readOnly = true
       connection.close(ACCESS_DENIED)
       connection.webSocket.close(ACCESS_DENIED.code, ACCESS_DENIED.reason)
     }
+  }
+
+  revoke(tripId: string, uid?: string) {
+    this.revokeMatching(
+      (connection) =>
+        connection.document.name === `trip:${tripId}` &&
+        (!uid || connection.context.identity?.id === uid),
+    )
+  }
+
+  /** After the database commits, disconnect passive readers as well as active writers. */
+  revokeGuest(uid: string) {
+    this.revokeMatching(({ context: { identity } }) => identity?.id === uid && identity.isGuest)
   }
 
   attach(server: HttpServer): void {

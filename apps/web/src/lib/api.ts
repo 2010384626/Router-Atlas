@@ -83,7 +83,16 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   try {
     return await send<T>(path, init)
   } catch (error) {
-    if (!(error instanceof ApiError) || error.status !== 401 || init.signal?.aborted) throw error
+    // An identity change must never be replayed under a freshly created guest, even if a
+    // concurrent claim retired the original session during registration.
+    if (
+      path.startsWith("/auth/") ||
+      !(error instanceof ApiError) ||
+      error.code !== "UNAUTHORIZED" ||
+      error.status !== 401 ||
+      init.signal?.aborted
+    )
+      throw error
     // Another request may already have recovered while this response was in flight.
     if (version === guestVersion) await ensureGuest()
     init.signal?.throwIfAborted()

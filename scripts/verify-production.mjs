@@ -240,7 +240,7 @@ async function api(label, path, { cookie = "", method = "GET", body, status = 20
     signal: AbortSignal.any([RUN.signal, AbortSignal.timeout(10_000)]),
   })
   check(response.status === status, `${label}: unexpected HTTP status ${response.status}`)
-  return { body: await response.json(), headers: response.headers }
+  return { body: response.status === 204 ? null : await response.json(), headers: response.headers }
 }
 
 async function guest() {
@@ -551,6 +551,40 @@ async function verify() {
     })
   }
   pass("trip creation, editor/viewer invites, no downgrade, owner-only edits and nonmember 404s")
+
+  stage = "account upgrade and sign-in"
+  const credentials = { username: "verification_owner", password: randomBytes(24).toString("hex") }
+  const upgrade = await api("Guest upgrade", "/auth/register", {
+    method: "POST",
+    cookie: owner.cookie,
+    body: credentials,
+    status: 201,
+  })
+  check(!upgrade.body.isGuest && upgrade.body.id === owner.user.id, "Upgrade lost guest identity")
+  await api("Old guest session", "/me", { cookie: owner.cookie, status: 401 })
+  owner.cookie = upgrade.headers.get("set-cookie").split(";")[0]
+  owner.user = upgrade.body
+  const login = await api("Independent account sign-in", "/auth/login", {
+    method: "POST",
+    body: credentials,
+  })
+  const accountCookie = login.headers.get("set-cookie").split(";")[0]
+  check(
+    (await api("Cloud trip list", "/trips", { cookie: accountCookie })).body.some(
+      (trip) => trip.id === tripId && trip.role === "owner",
+    ),
+    "Guest trip not visible to account",
+  )
+  const logout = await api("Account sign-out", "/auth/logout", {
+    method: "POST",
+    cookie: accountCookie,
+    status: 204,
+  })
+  check(
+    logout.headers.get("set-cookie")?.startsWith("ra_session=;"),
+    "Sign-out did not clear cookie",
+  )
+  pass("in-place guest upgrade, fresh credentials, cross-session cloud list and sign-out")
 
   stage = "authenticated collaboration"
   const a = await connect(owner, tripId)

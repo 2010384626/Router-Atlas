@@ -10,12 +10,14 @@ import {
   LegsBodySchema,
   LegsResponseSchema,
   LIMITS,
+  LoginBodySchema,
   MeSchema,
   OptimizeBodySchema,
   OptimizeResponseSchema,
   PatchMeBodySchema,
   PatchTripBodySchema,
   PlaceSchema,
+  RegisterBodySchema,
   ResolveBatchBodySchema,
   TravelModeSchema,
   TripDetailSchema,
@@ -88,6 +90,31 @@ describe("identity bodies", () => {
     expect(GuestBodySchema.safeParse({ locale: "en" }).success).toBe(true)
     expect(GuestBodySchema.safeParse({ locale: "zh" }).success).toBe(false)
     expect(GuestBodySchema.safeParse({}).success).toBe(false)
+  })
+
+  it("normalizes ASCII usernames, preserves passwords exactly and validates optional nicknames", () => {
+    const password = "  🔑🌍星Ab "
+    expect(
+      RegisterBodySchema.parse({ username: "AbC_9-X", password, nickname: "  游客  " }),
+    ).toEqual({ username: "abc_9-x", password, nickname: "游客" })
+    expect(LoginBodySchema.parse({ username: "A".repeat(24), password })).toEqual({
+      username: "a".repeat(24),
+      password,
+    })
+    for (const username of ["ab", "x".repeat(25), "a b", " aB", "xyé", "ab/c", "abc\n"]) {
+      expect(RegisterBodySchema.safeParse({ username, password }).success).toBe(false)
+    }
+    for (const nickname of [" ", EMOJI.repeat(21)]) {
+      expect(RegisterBodySchema.safeParse({ username: "abc", password, nickname }).success).toBe(
+        false,
+      )
+    }
+    expect(
+      RegisterBodySchema.safeParse({ username: "abc", password: EMOJI.repeat(7) }).success,
+    ).toBe(false)
+    expect(
+      RegisterBodySchema.safeParse({ username: "abc", password: EMOJI.repeat(8) }).success,
+    ).toBe(true)
   })
 
   it("PatchMeBodySchema trims and allows 1–20 code points", () => {
@@ -178,8 +205,11 @@ describe("route bodies", () => {
 
 describe("response schemas", () => {
   it("MeSchema checks the peer color", () => {
-    expect(MeSchema.safeParse({ id: "u1", nickname: "旅行者1234", color: 7 }).success).toBe(true)
-    expect(MeSchema.safeParse({ id: "u1", nickname: "x", color: 8 }).success).toBe(false)
+    const guest = { id: "u1", username: null, isGuest: true, nickname: "旅行者1234", color: 7 }
+    expect(MeSchema.parse(guest)).toEqual(guest)
+    expect(MeSchema.safeParse({ ...guest, username: "account", isGuest: false }).success).toBe(true)
+    expect(MeSchema.safeParse({ ...guest, color: 8 }).success).toBe(false)
+    expect(MeSchema.safeParse({ ...guest, isGuest: undefined }).success).toBe(false)
   })
 
   it("TripListItemSchema and TripDetailSchema", () => {

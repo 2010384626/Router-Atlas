@@ -21,6 +21,8 @@ const EnvSchema = z
     PORT: z.coerce.number().int().min(1).max(65535).default(8787),
     DATABASE_URL: z.string().min(1).default("file:./data/route-atlas.db"),
     SESSION_SECRET: z.string().min(32),
+    // Exact trusted socket peer (literal IP or deployment-owned DNS name). Off by default.
+    AUTH_TRUSTED_PROXY: z.union([z.hostname(), z.ipv4(), z.ipv6(), z.literal("")]).optional(),
     PUBLIC_ORIGIN: z
       .url()
       .refine((value) => {

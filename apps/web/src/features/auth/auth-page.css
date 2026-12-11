@@ -1,0 +1,133 @@
+.auth-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 100dvh;
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.auth-panel,
+.auth-body {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.auth-toolbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: max(16px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) 12px
+    max(20px, env(safe-area-inset-left));
+}
+
+.auth-body {
+  flex: 1 0 auto;
+  padding: 20px max(24px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom))
+    max(24px, env(safe-area-inset-left));
+}
+
+.auth-content {
+  width: min(100%, 400px);
+  margin: auto;
+}
+
+.auth-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 24px;
+}
+
+.auth-brand,
+.auth-intro h1 {
+  font-family: var(--portal-serif);
+}
+
+.auth-intro {
+  text-align: center;
+}
+
+@media (min-width: 860px) {
+  .auth-page {
+    height: 100dvh;
+    grid-template-columns: minmax(0, 44fr) minmax(0, 56fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .auth-panel {
+    overflow-y: auto;
+  }
+
+  .auth-content {
+    width: min(100%, 380px);
+  }
+
+  .auth-intro {
+    text-align: start;
+  }
+}
+
+.auth-poster-column {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  padding: max(12px, env(safe-area-inset-top)) 0 max(12px, env(safe-area-inset-bottom))
+    max(12px, env(safe-area-inset-left));
+}
+
+/* The existing poster owns its mark, canvas and reveal control. Give the headline its own
+   intrinsic row between the art and the control, rather than covering either with positioned text. */
+.auth-poster-layout {
+  --poster-inset: 24px;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) auto auto / minmax(0, 1fr);
+  row-gap: 16px;
+  container-type: inline-size;
+}
+
+.auth-poster-layout .qe-poster {
+  display: grid;
+  grid-area: 1 / 1 / -1 / -1;
+  grid-template-rows: subgrid;
+  row-gap: inherit;
+  padding: var(--poster-inset);
+}
+
+.auth-poster-layout .qe-art {
+  grid-row: 2;
+}
+
+.auth-poster-layout .qe-reveal {
+  grid-row: 4;
+  justify-self: start;
+}
+
+.auth-poster-headline {
+  z-index: 1;
+  grid-area: 3 / 1;
+  margin-inline: var(--poster-inset);
+  color: var(--on-brand);
+  font: 500 clamp(32px, 9cqw, 44px) / 1.26 var(--portal-serif);
+  letter-spacing: -0.015em;
+}
+
+.auth-poster-headline span {
+  display: block;
+}
+
+@media (min-width: 1024px) {
+  .auth-page {
+    grid-template-columns: minmax(0, 47fr) minmax(0, 53fr);
+  }
+
+  .auth-poster-layout {
+    --poster-inset: 32px;
+  }
+
+  .auth-poster-headline {
+    font-size: clamp(36px, 4.1vw, 52px);
+  }
+}

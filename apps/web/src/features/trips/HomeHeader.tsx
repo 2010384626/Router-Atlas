@@ -1,5 +1,5 @@
 import { Menu, X } from "lucide-react"
-import { useId, useRef, useState, useSyncExternalStore } from "react"
+import { type ReactNode, useId, useRef, useState, useSyncExternalStore } from "react"
 import { useTranslation } from "react-i18next"
 import { Link } from "react-router"
 import { BrandMark } from "@/components/brand/BrandMark"
@@ -74,23 +74,7 @@ function Destinations({
   )
 }
 
-function SignIn() {
-  const { t } = useTranslation()
-  // M12 owns /auth. Do not send guests to a missing route or imply a working account.
-  return (
-    <button
-      type="button"
-      className="portal-link portal-sign-in"
-      data-testid="home-sign-in"
-      disabled
-      title={t("home.signInUnavailable")}
-    >
-      {t("home.signIn")}
-    </button>
-  )
-}
-
-function CompactNavigation(props: NavigationProps) {
+function CompactNavigation(props: NavigationProps & { identity: ReactNode }) {
   const { t } = useTranslation()
   const id = useId()
   const dialog = useRef<HTMLDialogElement>(null)
@@ -98,7 +82,7 @@ function CompactNavigation(props: NavigationProps) {
   const close = () => dialog.current?.close()
   return (
     <>
-      <SignIn />
+      {props.identity}
       <button
         type="button"
         className="portal-icon portal-menu-button"
@@ -151,7 +135,7 @@ function CompactNavigation(props: NavigationProps) {
   )
 }
 
-export function HomeHeader(props: NavigationProps) {
+export function HomeHeader(props: NavigationProps & { identity: ReactNode }) {
   const { t } = useTranslation()
   const compact = useSyncExternalStore(subscribe, isCompact)
   return (
@@ -166,7 +150,7 @@ export function HomeHeader(props: NavigationProps) {
         ) : (
           <>
             <Destinations {...props} />
-            <SignIn />
+            {props.identity}
           </>
         )}
       </nav>

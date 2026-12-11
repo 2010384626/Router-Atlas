@@ -3,6 +3,7 @@ import type { ComponentProps } from "react"
 import { useTranslation } from "react-i18next"
 import { spring } from "@/lib/motion"
 import { cn } from "@/lib/utils"
+import { initialOf } from "./avatarInitial"
 import { Tooltip } from "./tooltip"
 
 /**
@@ -11,20 +12,7 @@ import { Tooltip } from "./tooltip"
  * md 30（头像组，12px / 600，默认）、lg 36（分享对话框的昵称旁）。
  */
 
-const segmenter =
-  typeof Intl !== "undefined" && "Segmenter" in Intl
-    ? new Intl.Segmenter(undefined, { granularity: "grapheme" })
-    : null
-
-/** 名字的第一个字（按字素切分，表情和组合字符不会被拆开），拉丁字母转大写 */
-export function initialOf(name: string): string {
-  const trimmed = name.trim()
-  if (!trimmed) return "?"
-  const first = segmenter
-    ? (segmenter.segment(trimmed)[Symbol.iterator]().next().value?.segment ?? "")
-    : Array.from(trimmed)[0]
-  return (first ?? "?").toLocaleUpperCase()
-}
+export { initialOf } from "./avatarInitial"
 
 /** 协作者色号规整到 0–7 */
 function peerIndex(color: number) {

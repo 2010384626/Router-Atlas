@@ -2,6 +2,11 @@
 # logger: its structured request object can contain an invite token in /join/{token}.
 # Access logging is intentionally not enabled; errors are not an access log substitute.
 {
+	# Standalone: trust no external peer. Behind host Nginx, opt in to its exact peer /32 or /128.
+	servers {
+		trusted_proxies static {$RA_CADDY_NGINX_PEER:127.0.0.1/32}
+		trusted_proxies_strict
+	}
 	log default {
 		output stderr
 		format json
@@ -15,5 +20,7 @@
 # The explicit http://localhost default keeps the no-key local smoke test on HTTP.
 {$RA_CADDY_SITE_ADDRESS} {
 	encode zstd gzip
-	reverse_proxy app:8787
+	reverse_proxy app:8787 {
+		header_up X-Forwarded-For {client_ip}
+	}
 }

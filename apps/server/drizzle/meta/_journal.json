@@ -8,6 +8,13 @@
       "when": 1796563569979,
       "tag": "0000_loving_big_bertha",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1796974330418,
+      "tag": "0001_account_identity",
+      "breakpoints": true
     }
   ]
 }

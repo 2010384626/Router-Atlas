@@ -80,6 +80,31 @@ describe("API guest recovery", () => {
     expect(fetchMock.mock.calls.filter(([url]) => url === "/api/auth/guest")).toHaveLength(1)
   })
 
+  it("does not bootstrap a guest or replay a rejected password", async () => {
+    const fetchMock = vi.fn(async () =>
+      Response.json({ error: { code: "INVALID_CREDENTIALS" } }, { status: 401 }),
+    )
+    vi.stubGlobal("fetch", fetchMock)
+    const { api } = await import("./api")
+    await expect(api("/auth/login", { method: "POST" })).rejects.toMatchObject({
+      code: "INVALID_CREDENTIALS",
+      status: 401,
+    })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it("does not replay registration as a different guest when the original session is retired", async () => {
+    const calls = vi.fn(async (url: string) =>
+      url === "/api/auth/guest" ? Response.json(me) : unauthorized(),
+    )
+    vi.stubGlobal("fetch", calls)
+    const { api } = await import("./api")
+    await expect(api("/auth/register", { method: "POST" })).rejects.toMatchObject({
+      code: "UNAUTHORIZED",
+    })
+    expect(calls.mock.calls.map(([path]) => path)).toEqual(["/api/auth/register"])
+  })
+
   it("does not loop when the retried request is still unauthorized", async () => {
     const fetchMock = vi.fn(async (url: string) =>
       url === "/api/auth/guest" ? Response.json(me) : unauthorized(),

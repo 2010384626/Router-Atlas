@@ -30,9 +30,10 @@ test("fails rather than undercounting an invalid manifest", () => {
   )
 })
 
-test("guards lazy editor/map chunks and excludes the development kit from production", () => {
+test("guards lazy auth/editor/map chunks and excludes the development kit from production", () => {
   const manifest = {
     "index.html": { file: "entry.js" },
+    "src/features/auth/AuthPage.tsx": { file: "auth.js", isDynamicEntry: true },
     "src/app/routes/trip.tsx": { file: "trip.js", isDynamicEntry: true },
     "src/features/map/adapters/tencent.ts": { file: "tencent.js", isDynamicEntry: true },
     "src/features/map/adapters/mock.ts": { file: "mock.js", isDynamicEntry: true },

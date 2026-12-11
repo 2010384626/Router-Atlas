@@ -84,7 +84,7 @@ describe("presence snapshots", () => {
   })
 
   it("publishes exactly the agreed user, selection and drag fields, including clears", () => {
-    const me = { id: "self", nickname: "Name", color: 4 }
+    const me = { id: "self", nickname: "Name", color: 4, isGuest: false, username: "account" }
     expect(localPresence(me, "selected", "dragged")).toEqual({
       user: { id: "self", name: "Name", color: 4 },
       selectedStopId: "selected",

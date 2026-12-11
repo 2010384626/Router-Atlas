@@ -1,3 +1,7 @@
+import type { HttpBindings } from "@hono/node-server"
+import type { Identity } from "./identity"
+
 export type AppEnv = {
-  Variables: { uid: string }
+  Bindings: Partial<HttpBindings>
+  Variables: { identity: Identity }
 }

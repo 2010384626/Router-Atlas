@@ -1,8 +1,7 @@
-import { eq } from "drizzle-orm"
 import { createMiddleware } from "hono/factory"
 import type { ServerDatabase } from "../db/client"
 import { users } from "../db/schema"
-import { ApiError } from "../lib/errors"
+import { matchesIdentity, unauthorized } from "./identity"
 import type { SessionManager } from "./session"
 import type { AppEnv } from "./types"
 
@@ -12,11 +11,15 @@ export function sessionMiddleware(
   now: () => number,
 ) {
   return createMiddleware<AppEnv>(async (c, next) => {
-    const uid = await sessions.read(c)
-    const user = uid ? database.db.select().from(users).where(eq(users.id, uid)).get() : undefined
-    if (!user) throw new ApiError(401, "UNAUTHORIZED", "A valid session is required")
-    c.set("uid", user.id)
-    database.db.update(users).set({ lastSeenAt: now() }).where(eq(users.id, user.id)).run()
+    const identity = await sessions.read(c)
+    if (!identity) throw unauthorized()
+    const updated = database.db
+      .update(users)
+      .set({ lastSeenAt: now() })
+      .where(matchesIdentity(identity))
+      .run()
+    if (!updated.changes) throw unauthorized()
+    c.set("identity", identity)
     await next()
   })
 }

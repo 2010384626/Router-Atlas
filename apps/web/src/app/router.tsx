@@ -4,6 +4,7 @@ import { HomeRoute } from "./routes/home"
 import { NotFoundRoute } from "./routes/not-found"
 import { RouteErrorBoundary, RouteLoading } from "./routes/route-state"
 
+const AuthRoute = lazy(() => import("@/features/auth/AuthPage"))
 const TripRoute = lazy(() =>
   import("./routes/trip").then((module) => ({ default: module.TripRoute })),
 )
@@ -37,6 +38,7 @@ function AppRoutes() {
       <Suspense fallback={<RouteLoading />}>
         <Routes>
           <Route path="/" element={<HomeRoute />} />
+          <Route path="/auth" element={<AuthRoute />} />
           <Route path="/trip/:tripId" element={<TripRoute />} />
           <Route path="/trip/:tripId/go" element={<GoRoute />} />
           <Route path="/join/:token" element={<JoinRoute />} />

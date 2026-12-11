@@ -3,7 +3,7 @@ import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { addStop, type Me, type TripDetail, type TripListItem, toSnapshot } from "@route-atlas/core"
 import { eq } from "drizzle-orm"
-import { jwtVerify } from "jose"
+import { jwtVerify, SignJWT } from "jose"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import * as Y from "yjs"
 import { createApp } from "../app"
@@ -89,6 +89,289 @@ async function expectError(response: Response, status: number, code: string) {
   expect(response.status).toBe(status)
   expect(await response.json()).toEqual({ error: { code, message: expect.any(String) } })
 }
+
+const credentials = { username: "Cloud_User-1", password: "a private sample password" }
+function responseCookie(response: Response): string {
+  const cookie = response.headers.get("set-cookie")?.split(";")[0]
+  if (!cookie) throw new Error("Missing test session")
+  return cookie
+}
+async function roles(cookie: string) {
+  const response = await request("/trips", "GET", cookie)
+  expect(response.status).toBe(200)
+  const items = (await response.json()) as TripListItem[]
+  return Object.fromEntries(items.map(({ id, role }) => [id, role]))
+}
+async function transfer(cookie: string) {
+  const response = await request("/me/transfer", "POST", cookie)
+  expect(response.status).toBe(201)
+  return ((await response.json()) as { token: string }).token
+}
+
+describe("M12 accounts with independent cookie jars and temporary SQLite", () => {
+  it("blocks cross-site session changes and keeps same-origin access through a dev proxy", async () => {
+    for (const site of ["cross-site", "same-site"]) {
+      for (const action of ["register", "login", "logout"]) {
+        const denied = await app.request(`/api/auth/${action}`, {
+          method: "POST",
+          headers: { origin: "https://other.example", "sec-fetch-site": site },
+        })
+        await expectError(denied, 403, "FORBIDDEN")
+        expect(denied.headers.has("set-cookie")).toBe(false)
+      }
+    }
+    await expectError(
+      await app.request("/api/auth/logout", {
+        method: "POST",
+        headers: { origin: "https://other.example" },
+      }),
+      403,
+      "FORBIDDEN",
+    )
+    const local = await app.request("/api/auth/guest", {
+      method: "POST",
+      headers: {
+        origin: "http://127.0.0.1:5173",
+        "sec-fetch-site": "same-origin",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ locale: "en" }),
+    })
+    expect(local.status).toBe(201)
+  })
+  it("upgrades the guest in place, retires legacy cookies and QR grants, and returns only a public profile", async () => {
+    const prior = await guest()
+    const issuedAt = Math.floor(clock / 1_000)
+    const legacy = `ra_session=${await new SignJWT({ uid: prior.user.id })
+      .setProtectedHeader({ alg: "HS256" })
+      .setIssuer("route-atlas")
+      .setAudience("route-atlas/session")
+      .setIssuedAt(issuedAt)
+      .setExpirationTime(issuedAt + SESSION_SECONDS)
+      .sign(new TextEncoder().encode(env.SESSION_SECRET))}`
+    expect(await (await request("/me", "GET", legacy)).json()).toEqual({
+      ...prior.user,
+      isGuest: true,
+      username: null,
+    })
+    const trip = await createTrip(legacy)
+    const staleGrant = await transfer(prior.cookie)
+    const registered = await request("/auth/register", "POST", legacy, {
+      ...credentials,
+      nickname: "  A traveler  ",
+    })
+    expect(registered.status).toBe(201)
+    const me = {
+      id: prior.user.id,
+      color: prior.user.color,
+      nickname: "A traveler",
+      username: "cloud_user-1",
+      isGuest: false,
+    }
+    expect(await registered.json()).toEqual(me)
+    const cookie = responseCookie(registered)
+    expect(await (await request("/auth/guest", "POST", cookie, { locale: "en" })).json()).toEqual(
+      me,
+    )
+    expect(await roles(cookie)).toEqual({ [trip]: "owner" })
+    for (const old of [legacy, prior.cookie]) {
+      await expectError(await request("/me", "GET", old), 401, "UNAUTHORIZED")
+      await expectError(await request("/me/transfer", "POST", old), 401, "UNAUTHORIZED")
+    }
+    await expectError(
+      await request(`/auth/transfer/${staleGrant}`, "POST"),
+      400,
+      "TRANSFER_INVALID",
+    )
+    // The old signed guest uid still exists in users, but cannot be upgraded again or
+    // used to migrate the registered user's trips into a different authenticated account.
+    const alternate = { ...credentials, username: "other-observer" }
+    await expectError(
+      await request("/auth/register", "POST", legacy, alternate),
+      401,
+      "UNAUTHORIZED",
+    )
+    expect((await request("/auth/register", "POST", undefined, alternate)).status).toBe(201)
+    const alternateLogin = await request("/auth/login", "POST", prior.cookie, alternate)
+    expect(await roles(responseCookie(alternateLogin))).toEqual({})
+    const recovered = await request("/auth/guest", "POST", legacy, { locale: "en" })
+    expect(recovered.status).toBe(201)
+    expect(await recovered.json()).toMatchObject({ isGuest: true, username: null })
+    const nextGrant = await transfer(cookie)
+    const claimed = await request(`/auth/transfer/${nextGrant}`, "POST")
+    expect(await claimed.json()).toEqual(me)
+    const phone = responseCookie(claimed)
+    const logout = await request("/auth/logout", "POST", cookie)
+    expect(logout.status).toBe(204)
+    expect(await logout.text()).toBe("")
+    expect(logout.headers.get("set-cookie")).toMatch(/ra_session=;.*Max-Age=0/i)
+    expect(await roles(phone)).toEqual({ [trip]: "owner" })
+    const fresh = await guest()
+    expect(fresh.user).toMatchObject({ username: null, isGuest: true })
+    expect(await roles(fresh.cookie)).toEqual({})
+    const otherDevice = await request("/auth/login", "POST", fresh.cookie, credentials)
+    expect(otherDevice.status).toBe(200)
+    expect(await otherDevice.json()).toEqual(me)
+    expect(await roles(responseCookie(otherDevice))).toEqual({ [trip]: "owner" })
+  })
+
+  it("rejects invalid input, case-folded duplicate names and unknown/wrong credentials without moving the guest", async () => {
+    const browser = await guest()
+    const id = await createTrip(browser.cookie)
+    const created = await request("/auth/register", "POST", undefined, credentials)
+    expect(((await created.json()) as Me).nickname).toBe("cloud_user-1")
+    await expectError(
+      await request("/auth/register", "POST", browser.cookie, {
+        ...credentials,
+        username: "CLOUD_USER-1",
+      }),
+      409,
+      "USERNAME_TAKEN",
+    )
+    await expectError(
+      await request("/auth/register", "POST", browser.cookie, {
+        ...credentials,
+        password: "short",
+      }),
+      400,
+      "INVALID_REQUEST",
+    )
+    const wrong = await request("/auth/login", "POST", browser.cookie, {
+      ...credentials,
+      password: "incorrect password",
+    })
+    const unknown = await request("/auth/login", "POST", browser.cookie, {
+      ...credentials,
+      username: "unknown-user",
+    })
+    expect(wrong.status).toBe(401)
+    expect(unknown.status).toBe(401)
+    expect(await wrong.json()).toEqual(await unknown.json())
+    expect(wrong.headers.has("set-cookie")).toBe(false)
+    await expectError(
+      await request("/auth/login", "POST", browser.cookie, { ...credentials, password: "bad" }),
+      401,
+      "INVALID_CREDENTIALS",
+    )
+    expect(await roles(browser.cookie)).toEqual({ [id]: "owner" })
+    expect(await (await request("/me", "GET", browser.cookie)).json()).toEqual(browser.user)
+  })
+
+  it("atomically unions trips and memberships without lowering either side's higher role", async () => {
+    const account = await request("/auth/register", "POST", undefined, credentials)
+    const me = (await account.json()) as Me
+    const a = responseCookie(account)
+    const b = await guest()
+    const host = await guest()
+    const grant = await transfer(b.cookie)
+    const ownedA = await createTrip(a)
+    const ownedB = await createTrip(b.cookie)
+    const sharedA = await createTrip(host.cookie)
+    const sharedB = await createTrip(host.cookie)
+    const sharedC = await createTrip(host.cookie)
+    const sharedD = await createTrip(host.cookie)
+    const joinRole = async (
+      owner: string,
+      id: string,
+      member: string,
+      mode: "editUrl" | "viewUrl",
+    ) => {
+      const link = (await detail(owner, id))[mode]
+      expect((await request(`/join/${token(link)}`, "POST", member)).status).toBe(200)
+    }
+    await joinRole(a, ownedA, b.cookie, "editUrl")
+    await joinRole(b.cookie, ownedB, a, "viewUrl")
+    await joinRole(host.cookie, sharedA, b.cookie, "editUrl")
+    await joinRole(host.cookie, sharedA, a, "viewUrl")
+    await joinRole(host.cookie, sharedB, b.cookie, "viewUrl")
+    await joinRole(host.cookie, sharedB, a, "editUrl")
+    await joinRole(host.cookie, sharedC, b.cookie, "viewUrl")
+    await joinRole(host.cookie, sharedD, b.cookie, "editUrl")
+    const login = await request("/auth/login", "POST", b.cookie, credentials)
+    expect(login.status).toBe(200)
+    expect(await login.json()).toEqual(me)
+    const expected = {
+      [ownedA]: "owner",
+      [ownedB]: "owner",
+      [sharedA]: "editor",
+      [sharedB]: "editor",
+      [sharedC]: "viewer",
+      [sharedD]: "editor",
+    }
+    expect(await roles(a)).toEqual(expected)
+    expect(await roles(responseCookie(login))).toEqual(expected)
+    expect(database.db.select().from(trips).where(eq(trips.id, ownedB)).get()?.ownerId).toBe(me.id)
+    expect(
+      database.db.select().from(tripMembers).where(eq(tripMembers.userId, b.user.id)).all(),
+    ).toEqual([])
+    await expectError(await request("/me", "GET", b.cookie), 401, "UNAUTHORIZED")
+    await expectError(await request(`/auth/transfer/${grant}`, "POST"), 400, "TRANSFER_INVALID")
+  })
+
+  it("does not transfer a registered account's or an expired guest's trips", async () => {
+    const a = responseCookie(await request("/auth/register", "POST", undefined, credentials))
+    const bCred = { ...credentials, username: "another-account" }
+    const b = responseCookie(await request("/auth/register", "POST", undefined, bCred))
+    const idA = await createTrip(a)
+    const idB = await createTrip(b)
+    await expectError(
+      await request("/auth/register", "POST", a, { ...credentials, username: "unwanted-account" }),
+      403,
+      "FORBIDDEN",
+    )
+    const switched = await request("/auth/login", "POST", a, bCred)
+    expect(await roles(responseCookie(switched))).toEqual({ [idB]: "owner" })
+    expect(await roles(a)).toEqual({ [idA]: "owner" })
+    const old = await guest()
+    const oldTrip = await createTrip(old.cookie)
+    clock += (SESSION_SECONDS + 1) * 1000
+    const login = await request("/auth/login", "POST", old.cookie, credentials)
+    expect(login.status).toBe(200)
+    expect(await roles(responseCookie(login))).toEqual({ [idA]: "owner" })
+    expect(database.db.select().from(trips).where(eq(trips.id, oldTrip)).get()?.ownerId).toBe(
+      old.user.id,
+    )
+  })
+
+  it("serializes concurrent registrations and competing claims on the same guest", async () => {
+    const browser = await guest()
+    const registrations = await Promise.all(
+      ["cloud_user-1", "CLOUD_USER-1"].map((username) =>
+        request("/auth/register", "POST", browser.cookie, { ...credentials, username }),
+      ),
+    )
+    expect(registrations.map((r) => r.status).sort()).toEqual([201, 409])
+    const a = responseCookie(registrations.find((r) => r.ok) as Response)
+    const bCred = { ...credentials, username: "other-account" }
+    const b = responseCookie(await request("/auth/register", "POST", undefined, bCred))
+    const guestToMerge = await guest()
+    const id = await createTrip(guestToMerge.cookie)
+    const claims = await Promise.all(
+      [credentials, bCred].map((body) => request("/auth/login", "POST", guestToMerge.cookie, body)),
+    )
+    expect(claims.map((r) => r.status)).toEqual([200, 200])
+    const granted = [await roles(a), await roles(b)].filter((trips) => trips[id] === "owner")
+    expect(granted).toHaveLength(1)
+  })
+
+  it("rolls back ownership, members and credentials together when a merge cannot commit", async () => {
+    const a = responseCookie(await request("/auth/register", "POST", undefined, credentials))
+    const b = await guest()
+    const id = await createTrip(b.cookie)
+    const qr = await transfer(b.cookie)
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    database.sqlite.exec(
+      "CREATE TRIGGER reject_retire BEFORE DELETE ON users BEGIN SELECT RAISE(ABORT,'test'); END",
+    )
+    const failed = await request("/auth/login", "POST", b.cookie, credentials)
+    await expectError(failed, 500, "INTERNAL")
+    expect(failed.headers.has("set-cookie")).toBe(false)
+    expect(await roles(a)).toEqual({})
+    expect(await roles(b.cookie)).toEqual({ [id]: "owner" })
+    expect(database.db.select().from(trips).where(eq(trips.id, id)).get()?.ownerId).toBe(b.user.id)
+    expect((await request(`/auth/transfer/${qr}`, "POST")).status).toBe(200)
+  })
+})
 
 describe("M4 identity and trip HTTP integration with temporary SQLite", () => {
   it("keeps health public and requires a valid persisted user for private APIs", async () => {

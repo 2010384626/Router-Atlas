@@ -24,6 +24,8 @@ services:
       NODE_ENV: production
       PORT: "8787"
       DATABASE_URL: file:/var/lib/route-atlas/route-atlas.db
+      # Only Caddy's socket peer may supply the single client IP used for password rate limiting.
+      AUTH_TRUSTED_PROXY: caddy
       PUBLIC_ORIGIN: ${RA_PUBLIC_ORIGIN:-http://localhost}
       SESSION_SECRET: ${RA_SESSION_SECRET:?Set a random RA_SESSION_SECRET in .env.compose; see docs/web/DEPLOY.md}
       GEO_PROVIDER: ${RA_GEO_PROVIDER:-mock}
@@ -63,6 +65,7 @@ services:
       # A hostname (for example, trips.example.com) enables Caddy's automatic HTTPS.
       # Keep this separate from PUBLIC_ORIGIN so the existing-Nginx override can use :80.
       RA_CADDY_SITE_ADDRESS: ${RA_CADDY_SITE_ADDRESS:-http://localhost}
+      RA_CADDY_NGINX_PEER: ${RA_CADDY_NGINX_PEER:-127.0.0.1/32}
     ports:
       - "${RA_BIND_ADDRESS:-127.0.0.1}:${RA_HTTP_PORT:-80}:80"
       - "${RA_BIND_ADDRESS:-127.0.0.1}:${RA_HTTPS_PORT:-443}:443"
