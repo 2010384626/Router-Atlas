@@ -1,0 +1,921 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    background: transparent !important;
+    color: var(--foreground, #111827);
+    font-family: var(--font-sans, "PingFang SC", "Inter", "Microsoft YaHei UI", system-ui, sans-serif);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .stack {
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+  }
+
+  .section-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 10px;
+  }
+  .section-title {
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--foreground, #111827);
+  }
+  .section-sub {
+    font-size: 11px;
+    color: var(--muted-foreground, #6B7280);
+  }
+
+  /* ==================== SECTION 1: 4 NEW VECTOR LOGOS ==================== */
+  .logo-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+  }
+  @media (max-width: 640px) {
+    .logo-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+  .logo-card {
+    background: var(--card, #FFFFFF);
+    border: 1px solid var(--border, #E5E7EB);
+    border-radius: 14px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .logo-stage {
+    height: 112px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background:
+      radial-gradient(circle at 50% 0%, rgba(33, 66, 231, 0.06), transparent 65%),
+      #F8FAFC;
+    border-bottom: 1px solid var(--border, #E5E7EB);
+    position: relative;
+  }
+  .logo-stage.dark-split {
+    background: linear-gradient(135deg, #F8FAFC 50%, #0B0E1A 50%);
+  }
+  .logo-tag {
+    position: absolute;
+    top: 7px;
+    left: 7px;
+    font-family: var(--font-mono, monospace);
+    font-size: 9px;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 999px;
+    background: rgba(17, 24, 39, 0.08);
+    color: #374151;
+  }
+  .logo-tag.rec {
+    background: #2142E7;
+    color: #FFFFFF;
+  }
+  .logo-sizes {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 10px;
+    background: #FFFFFF;
+    border-bottom: 1px solid #F1F5F9;
+  }
+  .nav-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
+    font-weight: 700;
+    color: #0F172A;
+    letter-spacing: -0.02em;
+  }
+  .fav-box {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    background: #F1F5F9;
+    display: grid;
+    place-items: center;
+  }
+  .logo-info {
+    padding: 9px 10px 10px;
+    background: var(--card, #FFFFFF);
+  }
+  .logo-name {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--foreground, #111827);
+    margin-bottom: 2px;
+  }
+  .logo-desc {
+    font-size: 10px;
+    line-height: 1.4;
+    color: var(--muted-foreground, #6B7280);
+  }
+
+  /* ==================== SECTION 2: POSTER COMPARISON ==================== */
+  .poster-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    align-items: start;
+  }
+  @media (max-width: 660px) {
+    .poster-grid { grid-template-columns: 1fr; }
+  }
+  .poster-shell {
+    background: var(--card, #FFFFFF);
+    border: 1px solid var(--border, #E5E7EB);
+    border-radius: 16px;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .shell-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 2px 4px;
+    font-size: 11.5px;
+    font-weight: 700;
+  }
+  .shell-pill {
+    font-family: var(--font-mono, monospace);
+    font-size: 9.5px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #EEF2FF;
+    color: #2142E7;
+  }
+  .shell-pill.ok {
+    background: #ECFDF5;
+    color: #047857;
+  }
+
+  /* ---- TEMPLATE 1: JOURNAL (APPROVED BASELINE) ---- */
+  .p-journal {
+    background: #FAFAF8;
+    color: #1C1E1C;
+    border-radius: 12px;
+    border: 1px solid #E2E3DD;
+    overflow: hidden;
+    padding: 14px 14px 12px;
+    background-image:
+      linear-gradient(rgba(32, 34, 32, 0.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(32, 34, 32, 0.035) 1px, transparent 1px);
+    background-size: 18px 18px;
+  }
+  .pj-top {
+    display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;
+    border-bottom: 1.5px solid #202220; padding-bottom: 9px; margin-bottom: 9px;
+  }
+  .pj-kicker {
+    font-family: var(--font-mono, monospace); font-size: 8.5px; letter-spacing: 0.09em;
+    color: #2142E7; font-weight: 700; margin-bottom: 2px;
+  }
+  .pj-title {
+    font-family: Georgia, "Songti SC", "Noto Serif SC", serif;
+    font-size: 18px; line-height: 1.15; font-weight: 700; color: #14161A;
+  }
+  .pj-meta {
+    text-align: right; font-family: var(--font-mono, monospace);
+    font-size: 8.5px; color: #5C6058; line-height: 1.45; flex-shrink: 0;
+  }
+  .pj-pills { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 9px; }
+  .pj-tag {
+    font-size: 9px; padding: 2px 7px; border-radius: 999px;
+    background: #2142E7; color: #fff; font-weight: 600;
+  }
+  .pj-tag.sub { background: #EEEEEB; color: #202220; border: 1px solid #D5D7D0; }
+  .pj-map {
+    position: relative; height: 152px; background: #F1F5FA;
+    border: 1px solid #D9DFE9; border-radius: 10px; overflow: hidden; margin-bottom: 10px;
+  }
+  .sticker-cut {
+    position: absolute; background: #FAFAF8; border-radius: 9px; padding: 2px;
+    box-shadow: 0 4px 10px rgba(15, 23, 42, 0.14); border: 1.5px solid #FFFFFF;
+  }
+  .sticker-cut img { display: block; width: 100%; height: 100%; object-fit: contain; mix-blend-mode: multiply; }
+  .pj-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+  .pj-stop {
+    display: grid; grid-template-columns: 18px 1fr 40px; gap: 7px; align-items: center;
+    background: rgba(255,255,255,0.94); border: 1px solid #E2E4DE; border-radius: 8px; padding: 6px 8px;
+  }
+  .pj-num {
+    width: 18px; height: 18px; border-radius: 999px; background: #2142E7; color: #fff;
+    font-family: var(--font-mono, monospace); font-size: 9.5px; font-weight: 700; display: grid; place-items: center;
+  }
+  .pj-sname { font-size: 11px; font-weight: 700; color: #14161A; }
+  .pj-smeta { font-size: 9px; color: #646860; margin-top: 1px; line-height: 1.3; }
+  .pj-thumb {
+    width: 40px; height: 40px; border-radius: 6px; background: #FAFAF8;
+    border: 1px solid #ECEEE8; overflow: hidden; padding: 2px;
+  }
+  .pj-thumb img { width: 100%; height: 100%; object-fit: contain; mix-blend-mode: multiply; }
+  .pj-leg {
+    display: flex; align-items: center; gap: 5px; padding-left: 22px; font-size: 9px; color: #475569;
+  }
+  .line-chip {
+    display: inline-block; padding: 1px 6px; border-radius: 999px;
+    font-size: 8.5px; font-weight: 700; color: #fff;
+  }
+  .poster-footer {
+    display: flex; align-items: center; justify-content: space-between;
+    padding-top: 8px; border-top: 1px dashed #C7CBC2; font-size: 8.5px; color: #5E625B;
+  }
+  .qr-box {
+    width: 36px; height: 36px; background: #FFFFFF; border: 1px solid #D9DBD5;
+    border-radius: 6px; padding: 3px; flex-shrink: 0;
+  }
+
+  /* ---- TEMPLATE 2 (REDESIGNED): BENTO ROUTE PASS CARD ---- */
+  .p-bento {
+    background: #F3F5F9;
+    color: #0F172A;
+    border-radius: 14px;
+    border: 1px solid #E2E8F0;
+    padding: 11px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .pb-card {
+    background: #FFFFFF;
+    border: 1px solid #E5E7EB;
+    border-radius: 11px;
+    padding: 11px 12px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+  }
+  .pb-head-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 7px;
+  }
+  .pb-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 10px;
+    font-weight: 700;
+    color: #1E293B;
+    letter-spacing: -0.01em;
+  }
+  .pb-day-pill {
+    font-family: var(--font-mono, monospace);
+    font-size: 8.5px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: #EEF2FF;
+    color: #2142E7;
+    border: 1px solid #DBEAFE;
+  }
+  .pb-title {
+    font-size: 16.5px;
+    font-weight: 800;
+    letter-spacing: -0.025em;
+    color: #0F172A;
+    line-height: 1.2;
+    margin-bottom: 9px;
+  }
+  .pb-kpis {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+    padding-top: 8px;
+    border-top: 1px solid #F1F5F9;
+  }
+  .pb-kpi {
+    background: #F8FAFC;
+    border: 1px solid #EEF2F6;
+    border-radius: 7px;
+    padding: 5px 6px;
+  }
+  .pb-kpi span {
+    display: block;
+    font-size: 8px;
+    color: #64748B;
+    margin-bottom: 1px;
+  }
+  .pb-kpi strong {
+    font-family: var(--font-mono, monospace);
+    font-size: 10.5px;
+    font-weight: 700;
+    color: #0F172A;
+  }
+
+  /* Map Bento Card */
+  .pb-map-card {
+    background: #FFFFFF;
+    border: 1px solid #E5E7EB;
+    border-radius: 11px;
+    padding: 5px;
+    position: relative;
+  }
+  .pb-map-inner {
+    height: 132px;
+    border-radius: 8px;
+    overflow: hidden;
+    position: relative;
+    background: #F0F5FC;
+  }
+  .pb-map-legend {
+    position: absolute;
+    left: 7px;
+    bottom: 7px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    background: rgba(255, 255, 255, 0.92);
+    backdrop-filter: blur(6px);
+    border: 1px solid rgba(226, 232, 240, 0.9);
+    border-radius: 999px;
+    padding: 3px 8px;
+    font-size: 8.5px;
+    font-weight: 600;
+    color: #1E293B;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+  }
+  .leg-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    display: inline-block;
+  }
+
+  /* Timeline Bento List */
+  .pb-timeline {
+    background: #FFFFFF;
+    border: 1px solid #E5E7EB;
+    border-radius: 11px;
+    padding: 10px 11px;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+  .pb-stop-row {
+    display: grid;
+    grid-template-columns: 24px 1fr 44px;
+    gap: 9px;
+    align-items: center;
+  }
+  .pb-rail-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .pb-badge {
+    width: 22px;
+    height: 22px;
+    border-radius: 7px;
+    background: #2142E7;
+    color: #FFFFFF;
+    font-family: var(--font-mono, monospace);
+    font-size: 10px;
+    font-weight: 700;
+    display: grid;
+    place-items: center;
+    box-shadow: 0 2px 5px rgba(33, 66, 231, 0.25);
+  }
+  .pb-badge.end {
+    background: #0F172A;
+    box-shadow: 0 2px 5px rgba(15, 23, 42, 0.2);
+  }
+  .pb-sname {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #0F172A;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .pb-role {
+    font-size: 8px;
+    font-weight: 600;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: #F1F5F9;
+    color: #475569;
+  }
+  .pb-sdesc {
+    font-size: 9px;
+    color: #64748B;
+    margin-top: 2px;
+    line-height: 1.35;
+  }
+  .pb-thumb {
+    width: 44px;
+    height: 44px;
+    border-radius: 9px;
+    background: #F8FAFC;
+    border: 1px solid #EDF2F7;
+    padding: 2px;
+    overflow: hidden;
+  }
+  .pb-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    mix-blend-mode: multiply;
+  }
+
+  .pb-connector {
+    display: grid;
+    grid-template-columns: 24px 1fr;
+    gap: 9px;
+    align-items: center;
+    padding: 5px 0;
+  }
+  .pb-rail-line {
+    width: 2px;
+    height: 24px;
+    margin: 0 auto;
+    border-radius: 2px;
+  }
+  .pb-transit-pill {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 4px 8px;
+    border-radius: 7px;
+    font-size: 8.8px;
+    font-weight: 600;
+  }
+  .pb-transit-pill.metro {
+    background: #EFF6FF;
+    border: 1px solid #DBEAFE;
+    color: #1E40AF;
+  }
+  .pb-transit-pill.bus {
+    background: #ECFDF5;
+    border: 1px solid #D1FAE5;
+    color: #065F46;
+  }
+  .pb-transit-pill .mono {
+    font-family: var(--font-mono, monospace);
+    font-size: 8.5px;
+    opacity: 0.85;
+    white-space: nowrap;
+  }
+
+  /* Boarding-pass footer */
+  .pb-pass-footer {
+    background: #FFFFFF;
+    border: 1px solid #E5E7EB;
+    border-radius: 11px;
+    padding: 9px 11px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: relative;
+  }
+  .pb-pass-code {
+    font-family: var(--font-mono, monospace);
+    font-size: 9px;
+    font-weight: 700;
+    color: #2142E7;
+    background: #EEF2FF;
+    padding: 1px 6px;
+    border-radius: 4px;
+    display: inline-block;
+    margin-bottom: 3px;
+  }
+  .pb-pass-note {
+    font-size: 8.8px;
+    color: #64748B;
+    line-height: 1.35;
+  }
+</style>
+</head>
+<body>
+<div class="stack">
+
+  <!-- ==================== 1. FOUR REDESIGNED VECTOR LOGOS ==================== -->
+  <div>
+    <div class="section-head">
+      <div class="section-title">一、全新矢量 Logo 方案（4 选 1 · 纯几何精绘，16px–128px 全尺寸锐利）</div>
+      <div class="section-sub">含 App Icon、导航栏与 Favicon 实寸检验</div>
+    </div>
+
+    <div class="logo-grid">
+      <!-- LOGO A: ROUTE RIBBON (RECOMMENDED) -->
+      <div class="logo-card">
+        <div class="logo-stage">
+          <span class="logo-tag rec">推荐 · A</span>
+          <svg width="64" height="64" viewBox="0 0 64 64" fill="none">
+            <defs>
+              <linearGradient id="la-bg" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#3558FF"/>
+                <stop offset="1" stop-color="#1934C8"/>
+              </linearGradient>
+              <linearGradient id="la-path" x1="16" y1="46" x2="48" y2="18" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#FFFFFF" stop-opacity="0.72"/>
+                <stop offset="1" stop-color="#FFFFFF"/>
+              </linearGradient>
+            </defs>
+            <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#la-bg)"/>
+            <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="15.25" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="1.5"/>
+            <!-- Smooth S-route connecting origin ring to destination pin -->
+            <path d="M19 45 C19 31, 45 33, 45 19" stroke="url(#la-path)" stroke-width="6.5" stroke-linecap="round"/>
+            <circle cx="19" cy="45" r="6" fill="#1934C8" stroke="#FFFFFF" stroke-width="3.2"/>
+            <circle cx="45" cy="19" r="6.5" fill="#FFFFFF"/>
+            <circle cx="45" cy="19" r="2.6" fill="#2142E7"/>
+          </svg>
+        </div>
+        <div class="logo-sizes">
+          <span class="nav-pill">
+            <svg width="18" height="18" viewBox="0 0 64 64" fill="none">
+              <rect x="2" y="2" width="60" height="60" rx="16" fill="#2142E7"/>
+              <path d="M19 45 C19 31, 45 33, 45 19" stroke="#fff" stroke-width="7.5" stroke-linecap="round"/>
+              <circle cx="19" cy="45" r="6" fill="#2142E7" stroke="#fff" stroke-width="3.5"/>
+              <circle cx="45" cy="19" r="6.5" fill="#fff"/>
+            </svg>
+            Route Atlas
+          </span>
+          <span class="fav-box" title="16px Favicon">
+            <svg width="14" height="14" viewBox="0 0 64 64" fill="none">
+              <rect width="64" height="64" rx="16" fill="#2142E7"/>
+              <path d="M19 45 C19 31, 45 33, 45 19" stroke="#fff" stroke-width="9" stroke-linecap="round"/>
+              <circle cx="45" cy="19" r="7" fill="#fff"/>
+            </svg>
+          </span>
+        </div>
+        <div class="logo-info">
+          <div class="logo-name">A · 双点流线（Route Ribbon）</div>
+          <div class="logo-desc">起止双点与顺滑路径一气呵成，最契合 Arcade 电压蓝与工具感</div>
+        </div>
+      </div>
+
+      <!-- LOGO B: ATLAS DIAMOND -->
+      <div class="logo-card">
+        <div class="logo-stage">
+          <span class="logo-tag">B</span>
+          <svg width="64" height="64" viewBox="0 0 64 64" fill="none">
+            <rect x="2" y="2" width="60" height="60" rx="16" fill="#0F172A"/>
+            <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="15.25" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="1.5"/>
+            <!-- Crisp geometric map tile + precision route arrow -->
+            <path d="M32 13 L51 32 L32 51 L13 32 Z" stroke="#334155" stroke-width="2" fill="#1E293B"/>
+            <path d="M22 42 L31 33 L37 37 L44 21" stroke="#3B82F6" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M36 21 H44 V29" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="22" cy="42" r="4" fill="#FFFFFF"/>
+          </svg>
+        </div>
+        <div class="logo-sizes">
+          <span class="nav-pill">
+            <svg width="18" height="18" viewBox="0 0 64 64" fill="none">
+              <rect x="2" y="2" width="60" height="60" rx="16" fill="#0F172A"/>
+              <path d="M22 42 L31 33 L37 37 L44 21" stroke="#60A5FA" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M35 21 H44 V30" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            Route Atlas
+          </span>
+          <span class="fav-box">
+            <svg width="14" height="14" viewBox="0 0 64 64" fill="none">
+              <rect width="64" height="64" rx="16" fill="#0F172A"/>
+              <path d="M20 44 L31 33 L37 37 L45 20" stroke="#60A5FA" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </span>
+        </div>
+        <div class="logo-info">
+          <div class="logo-name">B · 菱格航向（Atlas Vector）</div>
+          <div class="logo-desc">深墨底 + 菱形图幅与东北折线箭头，偏专业生产力仪器气质</div>
+        </div>
+      </div>
+
+      <!-- LOGO C: TRANSIT INTERCHANGE R -->
+      <div class="logo-card">
+        <div class="logo-stage">
+          <span class="logo-tag">C</span>
+          <svg width="64" height="64" viewBox="0 0 64 64" fill="none">
+            <rect x="2" y="2" width="60" height="60" rx="16" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="2"/>
+            <!-- Interlocking transit tracks forming abstract R -->
+            <path d="M21 47 V19 H35 C41.5 19 45 22.5 45 28 C45 33.5 41.5 37 35 37 H21" stroke="#0F172A" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M33 37 L45 47" stroke="#2142E7" stroke-width="5.5" stroke-linecap="round"/>
+            <circle cx="33" cy="37" r="4.8" fill="#FFFFFF" stroke="#2142E7" stroke-width="3.2"/>
+            <circle cx="21" cy="19" r="3.5" fill="#0F172A"/>
+          </svg>
+        </div>
+        <div class="logo-sizes">
+          <span class="nav-pill">
+            <svg width="18" height="18" viewBox="0 0 64 64" fill="none">
+              <rect x="2" y="2" width="60" height="60" rx="16" fill="#fff" stroke="#CBD5E1" stroke-width="3"/>
+              <path d="M21 47 V19 H35 C41.5 19 45 22.5 45 28 C45 33.5 41.5 37 35 37 H21" stroke="#0F172A" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M33 37 L45 47" stroke="#2142E7" stroke-width="6.5" stroke-linecap="round"/>
+            </svg>
+            Route Atlas
+          </span>
+          <span class="fav-box">
+            <svg width="14" height="14" viewBox="0 0 64 64" fill="none">
+              <rect width="64" height="64" rx="16" fill="#fff" stroke="#CBD5E1" stroke-width="4"/>
+              <path d="M21 47 V19 H35 C41 19 45 23 45 28 C45 33 41 37 35 37 H21" stroke="#0F172A" stroke-width="8" stroke-linecap="round"/>
+              <path d="M33 37 L45 47" stroke="#2142E7" stroke-width="8" stroke-linecap="round"/>
+            </svg>
+          </span>
+        </div>
+        <div class="logo-info">
+          <div class="logo-name">C · 换乘字母 R（Transit R）</div>
+          <div class="logo-desc">纯白底 + 轨交换乘节点构成字母 R，品牌首字母辨识度最高</div>
+        </div>
+      </div>
+
+      <!-- LOGO D: FOLDED ATLAS -->
+      <div class="logo-card">
+        <div class="logo-stage">
+          <span class="logo-tag">D</span>
+          <svg width="64" height="64" viewBox="0 0 64 64" fill="none">
+            <defs>
+              <linearGradient id="ld-bg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#007AFF"/>
+                <stop offset="1" stop-color="#2142E7"/>
+              </linearGradient>
+            </defs>
+            <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#ld-bg)"/>
+            <!-- Crisp 3-panel folded map silhouette -->
+            <path d="M14 21 L26 16 V43 L14 48 Z" fill="#FFFFFF" fill-opacity="0.95"/>
+            <path d="M26 16 L38 21 V48 L26 43 Z" fill="#FFFFFF" fill-opacity="0.68"/>
+            <path d="M38 21 L50 16 V43 L38 48 Z" fill="#FFFFFF" fill-opacity="0.95"/>
+            <!-- Route line cutting cleanly across the atlas folds -->
+            <path d="M20 39 L32 29 L44 26" stroke="#182FA5" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="20" cy="39" r="3" fill="#182FA5"/>
+            <circle cx="44" cy="26" r="3.4" fill="#10B981" stroke="#FFFFFF" stroke-width="1.6"/>
+          </svg>
+        </div>
+        <div class="logo-sizes">
+          <span class="nav-pill">
+            <svg width="18" height="18" viewBox="0 0 64 64" fill="none">
+              <rect x="2" y="2" width="60" height="60" rx="16" fill="#1D4ED8"/>
+              <path d="M14 21 L26 16 V43 L14 48 Z" fill="#fff"/>
+              <path d="M26 16 L38 21 V48 L26 43 Z" fill="#fff" fill-opacity="0.65"/>
+              <path d="M38 21 L50 16 V43 L38 48 Z" fill="#fff"/>
+            </svg>
+            Route Atlas
+          </span>
+          <span class="fav-box">
+            <svg width="14" height="14" viewBox="0 0 64 64" fill="none">
+              <rect width="64" height="64" rx="16" fill="#1D4ED8"/>
+              <path d="M13 21 L26 15 V43 L13 49 Z" fill="#fff"/>
+              <path d="M26 15 L38 21 V49 L26 43 Z" fill="#fff" fill-opacity="0.65"/>
+              <path d="M38 21 L51 15 V43 L38 49 Z" fill="#fff"/>
+            </svg>
+          </span>
+        </div>
+        <div class="logo-info">
+          <div class="logo-name">D · 折页图册（Folded Atlas）</div>
+          <div class="logo-desc">三折地图册 + 跨页轨迹，直白呼应 Route Atlas 品牌名</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 2. POSTER COMPARISON (APPROVED JOURNAL vs REDESIGNED CARD) ==================== -->
+  <div>
+    <div class="section-head">
+      <div class="section-title">二、导出海报双模板对比（保留手账版 · 全面重做卡片版）</div>
+      <div class="section-sub">均使用真实 AI 地标贴纸 + 固定确定性版式</div>
+    </div>
+
+    <div class="poster-grid">
+      <!-- LEFT: APPROVED JOURNAL EDITION -->
+      <div class="poster-shell">
+        <div class="shell-bar">
+          <span>模板一 · 路线手帐版（Journal）</span>
+          <span class="shell-pill ok">已认可基准</span>
+        </div>
+        <div class="p-journal">
+          <div class="pj-top">
+            <div>
+              <div class="pj-kicker">ROUTE ATLAS · JOURNAL EDITION</div>
+              <div class="pj-title">上海城市建筑<br/>与轨交调研线</div>
+            </div>
+            <div class="pj-meta">
+              DAY 01 / 01<br/>
+              3 STOPS · 11.8 KM<br/>
+              EST. 54 MIN<br/>
+              GCJ-02 VERIFIED
+            </div>
+          </div>
+          <div class="pj-pills">
+            <span class="pj-tag">公共交通 · 地铁+公交</span>
+            <span class="pj-tag sub">总票价约 ¥6</span>
+            <span class="pj-tag sub">总步行 1.1 km</span>
+          </div>
+          <div class="pj-map">
+            <svg width="100%" height="100%" viewBox="0 0 320 152" preserveAspectRatio="xMidYMid slice">
+              <path d="M0 36 H320 M0 80 H320 M0 120 H320 M64 0 V152 M142 0 V152 M224 0 V152" stroke="#DCE3EE" stroke-width="1"/>
+              <path d="M0 48 Q110 40 196 52 T320 38" fill="none" stroke="#BFE0FF" stroke-width="11"/>
+              <path d="M236 0 Q222 76 254 152" fill="none" stroke="#BFE0FF" stroke-width="18"/>
+              <path d="M46 118 L74 104" fill="none" stroke="#64748B" stroke-width="2.5" stroke-dasharray="3 3"/>
+              <path d="M74 104 L132 96 L176 84" fill="none" stroke="#0060A4" stroke-width="4" stroke-linecap="round"/>
+              <path d="M176 84 L192 78" fill="none" stroke="#64748B" stroke-width="2.5" stroke-dasharray="3 3"/>
+              <path d="M192 78 L204 54 L226 40" fill="none" stroke="#0B8457" stroke-width="3.5" stroke-linecap="round"/>
+              <circle cx="46" cy="118" r="8.5" fill="#2142E7" stroke="#fff" stroke-width="2"/>
+              <text x="46" y="121.5" fill="#fff" font-size="8.5" font-weight="700" text-anchor="middle">1</text>
+              <circle cx="192" cy="78" r="8.5" fill="#2142E7" stroke="#fff" stroke-width="2"/>
+              <text x="192" y="81.5" fill="#fff" font-size="8.5" font-weight="700" text-anchor="middle">2</text>
+              <circle cx="226" cy="40" r="8.5" fill="#2142E7" stroke="#fff" stroke-width="2"/>
+              <text x="226" y="43.5" fill="#fff" font-size="8.5" font-weight="700" text-anchor="middle">3</text>
+              <path d="M46 109 L46 66" stroke="#2142E7" stroke-width="1" stroke-dasharray="2 2"/>
+              <path d="M192 86 L168 112" stroke="#2142E7" stroke-width="1" stroke-dasharray="2 2"/>
+              <path d="M235 40 L254 40" stroke="#2142E7" stroke-width="1" stroke-dasharray="2 2"/>
+              <rect x="92" y="78" width="58" height="13" rx="6.5" fill="#0060A4"/>
+              <text x="121" y="87.5" fill="#fff" font-size="7" font-weight="700" text-anchor="middle">10号线 · 4站</text>
+            </svg>
+            <div class="sticker-cut" style="left:10px; top:8px; width:58px; height:58px; transform:rotate(-3deg);">
+              <img src="D:\Route Atlas\docs\web\mockup\sticker-wukang-thumb.jpg" alt="武康大楼" />
+            </div>
+            <div class="sticker-cut" style="left:120px; bottom:7px; width:56px; height:56px; transform:rotate(2deg);">
+              <img src="D:\Route Atlas\docs\web\mockup\sticker-yuyuan-thumb.jpg" alt="豫园" />
+            </div>
+            <div class="sticker-cut" style="right:10px; top:8px; width:58px; height:58px; transform:rotate(3deg);">
+              <img src="D:\Route Atlas\docs\web\mockup\sticker-postal-thumb.jpg" alt="上海邮政博物馆" />
+            </div>
+          </div>
+          <div class="pj-list">
+            <div class="pj-stop">
+              <span class="pj-num">1</span>
+              <div>
+                <div class="pj-sname">武康大楼</div>
+                <div class="pj-smeta">淮海中路1850号 · 起点锁定 · 建议早间顺光拍摄</div>
+              </div>
+              <div class="pj-thumb"><img src="D:\Route Atlas\docs\web\mockup\sticker-wukang-thumb.jpg" alt="武康大楼" /></div>
+            </div>
+            <div class="pj-leg">
+              <span class="line-chip" style="background:#0060A4;">地铁 10号线</span>
+              <span>交大站7口上 → 豫园站1口出 · 24 分钟 · 6.2 km</span>
+            </div>
+            <div class="pj-stop">
+              <span class="pj-num">2</span>
+              <div>
+                <div class="pj-sname">豫园商城 · 九曲桥</div>
+                <div class="pj-smeta">方浜中路265号 · 备注：湖心亭茶楼与老城厢动线</div>
+              </div>
+              <div class="pj-thumb"><img src="D:\Route Atlas\docs\web\mockup\sticker-yuyuan-thumb.jpg" alt="豫园" /></div>
+            </div>
+            <div class="pj-leg">
+              <span class="line-chip" style="background:#0B8457;">公交 64路</span>
+              <span>新北门上 → 天潼路下 · 30 分钟 · 5.6 km</span>
+            </div>
+            <div class="pj-stop">
+              <span class="pj-num">3</span>
+              <div>
+                <div class="pj-sname">上海邮政博物馆</div>
+                <div class="pj-smeta">北苏州路250号 · 苏州河沿岸收尾站点</div>
+              </div>
+              <div class="pj-thumb"><img src="D:\Route Atlas\docs\web\mockup\sticker-postal-thumb.jpg" alt="邮政博物馆" /></div>
+            </div>
+          </div>
+          <div class="poster-footer">
+            <div>
+              <strong style="color:#14161A; font-size:9.5px;">Route Atlas · 多点路线规划工具</strong><br/>
+              微信/相机扫码打开交互地图与一键导航
+            </div>
+            <div class="qr-box">
+              <svg viewBox="0 0 21 21" width="100%" height="100%">
+                <rect width="21" height="21" fill="#fff"/>
+                <path d="M1 1h7v7H1zM2 2v5h5V2zM3 3h3v3H3zM13 1h7v7h-7zM14 2v5h5V2zM15 3h3v3h-3zM1 13h7v7H1zM2 14v5h5v-5zM3 15h3v3H3zM9 2h2v2H9zM10 5h2v3h-2zM9 9h4v2H9zM14 10h3v2h-3zM18 9h2v4h-2zM9 13h2v4H9zM12 14h3v2h-3zM16 14h4v2h-4zM13 17h3v3h-3zM18 18h2v2h-2z" fill="#14161A"/>
+              </svg>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- RIGHT: REDESIGNED BENTO ROUTE PASS CARD -->
+      <div class="poster-shell">
+        <div class="shell-bar">
+          <span>模板二 · 行程卡片版（Bento Pass）</span>
+          <span class="shell-pill">全新重做</span>
+        </div>
+        <div class="p-bento">
+          <!-- Bento Card 1: Clean Header + 4-Cell KPI -->
+          <div class="pb-card">
+            <div class="pb-head-top">
+              <span class="pb-brand">
+                <svg width="15" height="15" viewBox="0 0 64 64" fill="none">
+                  <rect width="64" height="64" rx="16" fill="#2142E7"/>
+                  <path d="M19 45 C19 31, 45 33, 45 19" stroke="#fff" stroke-width="8" stroke-linecap="round"/>
+                  <circle cx="45" cy="19" r="7" fill="#fff"/>
+                </svg>
+                Route Atlas
+              </span>
+              <span class="pb-day-pill">SHANGHAI · DAY 01</span>
+            </div>
+            <div class="pb-title">上海城市建筑与轨交调研线</div>
+            <div class="pb-kpis">
+              <div class="pb-kpi"><span>途经站点</span><strong>3 站</strong></div>
+              <div class="pb-kpi"><span>总里程</span><strong>11.8 km</strong></div>
+              <div class="pb-kpi"><span>预计耗时</span><strong>54 min</strong></div>
+              <div class="pb-kpi"><span>预估票价</span><strong>¥6</strong></div>
+            </div>
+          </div>
+
+          <!-- Bento Card 2: Crisp Rounded Map Viewport -->
+          <div class="pb-map-card">
+            <div class="pb-map-inner">
+              <svg width="100%" height="100%" viewBox="0 0 320 132" preserveAspectRatio="xMidYMid slice">
+                <path d="M0 32 H320 M0 66 H320 M0 100 H320 M70 0 V132 M152 0 V132 M234 0 V132" stroke="#E2E8F0" stroke-width="1"/>
+                <path d="M0 44 Q115 36 200 48 T320 34" fill="none" stroke="#BFDBFE" stroke-width="10"/>
+                <path d="M242 0 Q228 66 258 132" fill="none" stroke="#BFDBFE" stroke-width="16"/>
+                <!-- Subtle route casing -->
+                <path d="M46 98 L158 76 L262 36" fill="none" stroke="#FFFFFF" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+                <!-- Official transit segments -->
+                <path d="M46 98 L158 76" fill="none" stroke="#0060A4" stroke-width="4" stroke-linecap="round"/>
+                <path d="M158 76 L262 36" fill="none" stroke="#0B8457" stroke-width="4" stroke-linecap="round"/>
+                <!-- Numbered pins -->
+                <circle cx="46" cy="98" r="9.5" fill="#2142E7" stroke="#fff" stroke-width="2.2"/>
+                <text x="46" y="101.5" fill="#fff" font-size="9" font-weight="800" text-anchor="middle">1</text>
+                <circle cx="158" cy="76" r="9.5" fill="#2142E7" stroke="#fff" stroke-width="2.2"/>
+                <text x="158" y="79.5" fill="#fff" font-size="9" font-weight="800" text-anchor="middle">2</text>
+                <circle cx="262" cy="36" r="9.5" fill="#0F172A" stroke="#fff" stroke-width="2.2"/>
+                <text x="262" y="39.5" fill="#fff" font-size="9" font-weight="800" text-anchor="middle">3</text>
+              </svg>
+              <div class="pb-map-legend">
+                <span><i class="leg-dot" style="background:#0060A4;"></i> 10号线</span>
+                <span style="color:#CBD5E1;">|</span>
+                <span><i class="leg-dot" style="background:#0B8457;"></i> 64路</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Bento Card 3: Unified Timeline Card with Transit Rails -->
+          <div class="pb-timeline">
+            <div class="pb-stop-row">
+              <div class="pb-rail-col"><span class="pb-badge">01</span></div>
+              <div>
+                <div class="pb-sname">武康大楼 <span class="pb-role">起点</span></div>
+                <div class="pb-sdesc">淮海中路1850号 · 早间顺光看街角立面，步行至交大站</div>
+              </div>
+              <div class="pb-thumb"><img src="D:\Route Atlas\docs\web\mockup\sticker-wukang-thumb.jpg" alt="武康大楼" /></div>
+            </div>
+
+            <div class="pb-connector">
+              <div class="pb-rail-line" style="background:#0060A4;"></div>
+              <div class="pb-transit-pill metro">
+                <span>🚇 地铁 10号线 · 交大站7口 → 豫园站1口</span>
+                <span class="mono">24m · 6.2km</span>
+              </div>
+            </div>
+
+            <div class="pb-stop-row">
+              <div class="pb-rail-col"><span class="pb-badge">02</span></div>
+              <div>
+                <div class="pb-sname">豫园商城 · 九曲桥 <span class="pb-role">途经</span></div>
+                <div class="pb-sdesc">方浜中路265号 · 湖心亭茶楼与老城厢街巷动线</div>
+              </div>
+              <div class="pb-thumb"><img src="D:\Route Atlas\docs\web\mockup\sticker-yuyuan-thumb.jpg" alt="豫园" /></div>
+            </div>
+
+            <div class="pb-connector">
+              <div class="pb-rail-line" style="background:#0B8457;"></div>
+              <div class="pb-transit-pill bus">
+                <span>🚌 公交 64路 · 新北门 → 天潼路</span>
+                <span class="mono">30m · 5.6km</span>
+              </div>
+            </div>
+
+            <div class="pb-stop-row">
+              <div class="pb-rail-col"><span class="pb-badge end">03</span></div>
+              <div>
+                <div class="pb-sname">上海邮政博物馆 <span class="pb-role">终点</span></div>
+                <div class="pb-sdesc">北苏州路250号 · 参观钟楼中庭与苏州河沿岸</div>
+              </div>
+              <div class="pb-thumb"><img src="D:\Route Atlas\docs\web\mockup\sticker-postal-thumb.jpg" alt="上海邮政博物馆" /></div>
+            </div>
+          </div>
+
+          <!-- Bento Card 4: Boarding Pass Footer -->
+          <div class="pb-pass-footer">
+            <div>
+              <span class="pb-pass-code">PASS · RA-SH01</span>
+              <div class="pb-pass-note">
+                扫码直接打开交互地图、实时换乘与一键唤起导航
+              </div>
+            </div>
+            <div class="qr-box">
+              <svg viewBox="0 0 21 21" width="100%" height="100%">
+                <rect width="21" height="21" fill="#fff"/>
+                <path d="M1 1h7v7H1zM2 2v5h5V2zM3 3h3v3H3zM13 1h7v7h-7zM14 2v5h5V2zM15 3h3v3h-3zM1 13h7v7H1zM2 14v5h5v-5zM3 15h3v3H3zM9 2h2v2H9zM10 5h2v3h-2zM9 9h4v2H9zM14 10h3v2h-3zM18 9h2v4h-2zM9 13h2v4H9zM12 14h3v2h-3zM16 14h4v2h-4zM13 17h3v3h-3zM18 18h2v2h-2z" fill="#0F172A"/>
+              </svg>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>

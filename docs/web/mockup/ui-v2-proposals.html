@@ -1,0 +1,1146 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Route Atlas v2.0 UI Design Proposals</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --font-sans: "Geist Variable", "Inter", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei UI", system-ui, sans-serif;
+    --font-serif: "Instrument Serif", "Georgia", "Noto Serif SC", "Songti SC", serif;
+    --font-mono: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+  }
+  body {
+    font-family: var(--font-sans);
+    background: #F4F5F7;
+    color: #14161A;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  .studio-bar {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 24px;
+    background: rgba(20, 22, 26, 0.94);
+    color: #F8FAFC;
+    border-bottom: 1px solid rgba(255,255,255,0.12);
+    backdrop-filter: blur(12px);
+  }
+  .studio-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .studio-badge {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #2152E7;
+    color: #fff;
+  }
+  .tab-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .tab-btn {
+    border: 1px solid rgba(255,255,255,0.18);
+    background: transparent;
+    color: #CBD5E1;
+    padding: 6px 13px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 150ms ease;
+  }
+  .tab-btn:hover { border-color: #60A5FA; color: #fff; }
+  .tab-btn.active {
+    background: #FFFFFF;
+    color: #111318;
+    border-color: #FFFFFF;
+    font-weight: 600;
+  }
+  .sub-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 10px 24px;
+    background: #FFFFFF;
+    border-bottom: 1px solid #E2E5EC;
+    font-size: 12px;
+  }
+  .view-pills { display: flex; gap: 6px; flex-wrap: wrap; }
+  .pill {
+    border: 1px solid #D5DAE3;
+    background: #F8F9FB;
+    color: #334155;
+    padding: 5px 12px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .pill.active {
+    background: #14161A;
+    color: #FFFFFF;
+    border-color: #14161A;
+  }
+
+  /* ================= DIRECTION A: QUANTIZED FIELD INSTRUMENT (RECOMMENDED) ================= */
+  .theme-a {
+    --p-bg: #FAFAF8;
+    --p-surface: #FFFFFF;
+    --p-card: #EEEEEB;
+    --p-ink: #202220;
+    --p-muted: #686B64;
+    --p-line: #D9DBD5;
+    --p-accent: #2152E7;
+    --p-detect: #267DFF;
+    --p-alert: #EC353E;
+    --p-radius: 17px;
+  }
+  .theme-a.dark-mode {
+    --p-bg: #0F1112;
+    --p-surface: #171A1C;
+    --p-card: #1F2326;
+    --p-ink: #F3F4F1;
+    --p-muted: #989D95;
+    --p-line: #2B3034;
+    --p-accent: #2D63FF;
+    --p-detect: #5CA1FF;
+  }
+
+  /* ================= DIRECTION B: SWISS CARTOGRAPHIC WORKBENCH ================= */
+  .theme-b {
+    --p-bg: #FFFFFF;
+    --p-surface: #F7F8FA;
+    --p-card: #FFFFFF;
+    --p-ink: #0B0D12;
+    --p-muted: #5A6070;
+    --p-line: #14171F;
+    --p-accent: #E52E2E;
+    --p-detect: #0057B8;
+    --p-alert: #D92626;
+    --p-radius: 4px;
+  }
+  .theme-b.dark-mode {
+    --p-bg: #0A0B0E;
+    --p-surface: #12141A;
+    --p-card: #14171F;
+    --p-ink: #F5F7FA;
+    --p-muted: #8E96A8;
+    --p-line: #2C3242;
+    --p-accent: #FF4747;
+    --p-detect: #3B82F6;
+  }
+
+  /* ================= DIRECTION C: TACTILE MULTI-COLUMN CANVAS ================= */
+  .theme-c {
+    --p-bg: #F2F5FA;
+    --p-surface: #FFFFFF;
+    --p-card: #FFFFFF;
+    --p-ink: #0F172A;
+    --p-muted: #64748B;
+    --p-line: #E2E8F0;
+    --p-accent: #2563EB;
+    --p-detect: #0EA5E9;
+    --p-alert: #EF4444;
+    --p-radius: 22px;
+  }
+  .theme-c.dark-mode {
+    --p-bg: #0B0F19;
+    --p-surface: #131926;
+    --p-card: #1A2234;
+    --p-ink: #F1F5F9;
+    --p-muted: #94A3B8;
+    --p-line: #263147;
+    --p-accent: #3B82F6;
+    --p-detect: #38BDF8;
+  }
+
+  .stage {
+    background: var(--p-bg);
+    color: var(--p-ink);
+    min-height: calc(100vh - 96px);
+    transition: background 180ms ease, color 180ms ease;
+  }
+  .container { max-width: 1240px; margin: 0 auto; padding: 28px 24px 64px; }
+
+  /* Proposal Rationale Banner */
+  .rationale {
+    display: grid;
+    grid-template-columns: 1.5fr 1fr;
+    gap: 20px;
+    padding: 18px 22px;
+    margin-bottom: 28px;
+    border: 1px solid var(--p-line);
+    border-radius: var(--p-radius);
+    background: var(--p-surface);
+  }
+  @media (max-width: 820px) { .rationale { grid-template-columns: 1fr; } }
+  .rationale h2 { font-size: 16px; font-weight: 650; margin-bottom: 6px; display: flex; align-items: center; gap: 8px; }
+  .rationale p { font-size: 13px; color: var(--p-muted); line-height: 1.6; }
+  .spec-kv { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; font-size: 12px; }
+  .spec-kv div { padding: 8px 10px; border: 1px solid var(--p-line); border-radius: 8px; }
+  .spec-kv span { display: block; font-family: var(--font-mono); font-size: 10px; color: var(--p-muted); }
+
+  /* Top App Nav inside mockup */
+  .mock-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 0 20px;
+    border-bottom: 1px solid var(--p-line);
+    margin-bottom: 32px;
+  }
+  .brand-lockup { display: flex; align-items: center; gap: 11px; font-weight: 650; font-size: 18px; letter-spacing: -0.02em; }
+  .logo-box {
+    width: 34px; height: 34px; border-radius: 9px;
+    background: var(--p-accent);
+    display: grid; place-items: center; color: #fff;
+    position: relative; overflow: hidden;
+  }
+  .theme-b .logo-box { border-radius: 2px; background: var(--p-ink); }
+  .nav-actions { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+  .btn-outline {
+    padding: 8px 16px;
+    border-radius: 999px;
+    border: 1px solid var(--p-line);
+    background: transparent;
+    color: var(--p-ink);
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .theme-b .btn-outline, .theme-b .btn-primary { border-radius: 2px; }
+  .btn-outline:hover { border-color: var(--p-detect); }
+  .btn-primary {
+    padding: 8px 18px;
+    border-radius: 999px;
+    border: 1px solid var(--p-accent);
+    background: var(--p-accent);
+    color: #FFFFFF;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  /* HERO + QUANTIZED LINE FIELD */
+  .hero-grid {
+    display: grid;
+    grid-template-columns: 1.05fr 0.95fr;
+    gap: 32px;
+    align-items: stretch;
+    margin-bottom: 48px;
+  }
+  @media (max-width: 900px) { .hero-grid { grid-template-columns: 1fr; } }
+  .hero-copy { display: flex; flex-direction: column; justify-content: space-between; padding: 12px 0; }
+  .eyebrow {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    color: var(--p-muted);
+    margin-bottom: 16px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .hero-title {
+    font-size: clamp(36px, 4.5vw, 56px);
+    line-height: 1.06;
+    letter-spacing: -0.025em;
+    margin-bottom: 18px;
+  }
+  .theme-a .hero-title { font-family: var(--font-serif); font-weight: 400; }
+  .theme-b .hero-title { font-family: var(--font-sans); font-weight: 800; letter-spacing: -0.04em; }
+  .theme-c .hero-title { font-family: var(--font-sans); font-weight: 700; }
+  .hero-sub { font-size: 15px; color: var(--p-muted); max-width: 500px; line-height: 1.65; margin-bottom: 26px; }
+
+  .mode-strip {
+    display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 28px;
+  }
+  .mode-chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 12px; border: 1px solid var(--p-line);
+    border-radius: 999px; font-size: 12px; background: var(--p-surface);
+  }
+  .theme-b .mode-chip { border-radius: 2px; }
+  .mode-chip.new-tag { border-color: var(--p-detect); color: var(--p-detect); font-weight: 600; }
+
+  /* Stacked plate card from Quantized Line Field spec */
+  .plate-wrap { position: relative; min-height: 430px; }
+  .plate-under {
+    position: absolute; inset: 0;
+    transform: translateY(7px);
+    border-radius: var(--p-radius);
+    background: rgba(33, 82, 231, 0.16);
+    border: 1px solid var(--p-line);
+    transition: transform 260ms ease;
+  }
+  .plate-wrap:hover .plate-under { transform: translateY(13px); }
+  .field-card {
+    position: relative;
+    height: 100%;
+    min-height: 430px;
+    border-radius: var(--p-radius);
+    background: #2152E7;
+    color: #FAFAF8;
+    padding: 22px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    overflow: hidden;
+    border: 1px solid rgba(255,255,255,0.16);
+    transition: transform 260ms ease;
+  }
+  .theme-b .field-card { background: #0B0D12; border-radius: 4px; }
+  .theme-c .field-card { background: #162038; border-radius: 24px; }
+  .plate-wrap:hover .field-card { transform: translateY(-3px); }
+  #qfCanvas {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    cursor: crosshair;
+  }
+  .field-top, .field-bottom {
+    position: relative; z-index: 2;
+    display: flex; align-items: center; justify-content: space-between;
+    pointer-events: none;
+  }
+  .field-coord {
+    font-family: var(--font-mono); font-size: 11px;
+    background: rgba(15, 17, 18, 0.55);
+    padding: 4px 9px; border-radius: 6px;
+    border: 1px solid rgba(255,255,255,0.18);
+  }
+
+  /* Three Scenario Field Cards / Workspace Cards */
+  .section-head {
+    display: flex; align-items: baseline; justify-content: space-between;
+    margin-bottom: 18px; padding-bottom: 10px; border-bottom: 1px solid var(--p-line);
+  }
+  .section-head h3 { font-size: 18px; font-weight: 650; }
+  .cards-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+  @media (max-width: 860px) { .cards-3 { grid-template-columns: 1fr; } }
+  .route-card {
+    border: 1px solid var(--p-line);
+    border-radius: var(--p-radius);
+    background: var(--p-surface);
+    padding: 18px;
+    display: flex; flex-direction: column; justify-content: space-between;
+    gap: 14px;
+  }
+  .route-thumb {
+    height: 128px;
+    border-radius: calc(var(--p-radius) - 5px);
+    background: var(--p-card);
+    border: 1px solid var(--p-line);
+    position: relative;
+    overflow: hidden;
+    padding: 12px;
+  }
+  .theme-b .route-thumb { border-radius: 2px; }
+  .meta-mono { font-family: var(--font-mono); font-size: 11px; color: var(--p-muted); }
+
+  /* ================= EDITOR & MAP LAYERS + TRANSIT PREVIEW ================= */
+  .editor-mock {
+    display: grid;
+    grid-template-columns: 350px 1fr;
+    min-height: 620px;
+    border: 1px solid var(--p-line);
+    border-radius: var(--p-radius);
+    overflow: hidden;
+    background: var(--p-surface);
+  }
+  .editor-mock.board-layout {
+    grid-template-columns: 270px 270px 1fr;
+  }
+  @media (max-width: 960px) {
+    .editor-mock, .editor-mock.board-layout { grid-template-columns: 1fr; }
+  }
+  .ed-panel {
+    border-right: 1px solid var(--p-line);
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    background: var(--p-surface);
+  }
+  .seg-modes {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+    padding: 3px;
+    background: var(--p-card);
+    border-radius: 999px;
+    border: 1px solid var(--p-line);
+    font-size: 11px;
+  }
+  .theme-b .seg-modes { border-radius: 3px; }
+  .seg-modes button {
+    border: none; background: transparent; color: var(--p-muted);
+    padding: 6px 4px; border-radius: 999px; cursor: pointer; font-weight: 600; font-size: 11px;
+  }
+  .theme-b .seg-modes button { border-radius: 2px; }
+  .seg-modes button.on { background: var(--p-surface); color: var(--p-ink); box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
+  .stop-item {
+    padding: 11px 12px;
+    border: 1px solid var(--p-line);
+    border-radius: 12px;
+    background: var(--p-bg);
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .theme-b .stop-item { border-radius: 2px; }
+  .stop-num {
+    width: 24px; height: 24px; border-radius: 999px;
+    background: #1D9BF0; color: #0F1222; font-weight: 700; font-size: 12px;
+    display: inline-grid; place-items: center; flex-shrink: 0;
+  }
+  .transit-connector {
+    margin-left: 18px;
+    padding: 8px 10px;
+    border-left: 2px dashed #1D9BF0;
+    font-size: 12px;
+    display: flex; flex-direction: column; gap: 5px;
+  }
+  .subway-pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 2px 8px; border-radius: 999px;
+    background: #0060A4; color: #fff; font-size: 11px; font-weight: 600;
+  }
+  .bus-pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 2px 8px; border-radius: 999px;
+    background: #0B8457; color: #fff; font-size: 11px; font-weight: 600;
+  }
+  .map-stage {
+    position: relative;
+    background: #E9EEF5;
+    min-height: 540px;
+    overflow: hidden;
+  }
+  .dark-mode .map-stage { background: #111622; }
+  .map-floating-top {
+    position: absolute; top: 14px; left: 14px; right: 14px;
+    display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    z-index: 5;
+  }
+  .glass-pill {
+    background: rgba(255,255,255,0.88);
+    color: #0F172A;
+    border: 1px solid rgba(15,23,42,0.12);
+    backdrop-filter: blur(14px);
+    padding: 7px 13px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 500;
+    display: inline-flex; align-items: center; gap: 8px;
+  }
+  .dark-mode .glass-pill {
+    background: rgba(20, 24, 34, 0.86);
+    color: #F1F5F9;
+    border-color: rgba(255,255,255,0.12);
+  }
+  .layer-drawer {
+    position: absolute; right: 14px; bottom: 14px;
+    width: 248px;
+    background: var(--p-surface);
+    border: 1px solid var(--p-line);
+    border-radius: 14px;
+    padding: 12px 14px;
+    z-index: 5;
+    font-size: 12px;
+  }
+  .layer-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 5px 0; border-bottom: 1px solid var(--p-line);
+  }
+  .layer-row:last-child { border-bottom: none; }
+
+  /* ================= AUTH & POSTER EXPORT ================= */
+  .split-2 { display: grid; grid-template-columns: 0.9fr 1.1fr; gap: 28px; align-items: start; }
+  @media (max-width: 920px) { .split-2 { grid-template-columns: 1fr; } }
+  .auth-card, .export-modal {
+    border: 1px solid var(--p-line);
+    border-radius: var(--p-radius);
+    background: var(--p-surface);
+    padding: 24px;
+  }
+  .field-group { margin-bottom: 14px; }
+  .field-group label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 6px; }
+  .field-input {
+    width: 100%; padding: 10px 13px;
+    border: 1px solid var(--p-line);
+    border-radius: 10px;
+    background: var(--p-bg);
+    color: var(--p-ink);
+    font-size: 13px;
+  }
+  .theme-b .field-input { border-radius: 2px; }
+  .poster-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 16px 0; }
+  @media (max-width: 600px) { .poster-grid { grid-template-columns: 1fr; } }
+  .poster-tpl {
+    border: 2px solid var(--p-line);
+    border-radius: 14px;
+    overflow: hidden;
+    background: #FAFAF8;
+    color: #181A1F;
+    cursor: pointer;
+    transition: border-color 150ms ease;
+  }
+  .poster-tpl.selected { border-color: var(--p-accent); }
+  .poster-head {
+    padding: 7px 12px; font-size: 11px; font-weight: 700;
+    background: #2152E7; color: #fff;
+    display: flex; justify-content: space-between;
+  }
+  .poster-body { padding: 14px; font-size: 11px; display: flex; flex-direction: column; gap: 10px; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<header class="studio-bar">
+  <div class="studio-brand">
+    <span class="studio-badge">v2.0 UI PREVIEW</span>
+    <span>Route Atlas 整体视觉与功能升级方案对比（点击切换风格与页面）</span>
+  </div>
+  <div class="tab-group" role="tablist">
+    <button class="tab-btn active" onclick="setScheme('a', this)">方案 A · 量化线场仪器风（推荐）</button>
+    <button class="tab-btn" onclick="setScheme('b', this)">方案 B · 瑞士制图工作台（Neo-Swiss）</button>
+    <button class="tab-btn" onclick="setScheme('c', this)">方案 C · 多栏画布看板风（效率增强）</button>
+  </div>
+</header>
+
+<div class="sub-nav">
+  <div class="view-pills">
+    <button class="pill active" onclick="setView('home', this)">1. 新首页（Quantized Line Field）</button>
+    <button class="pill" onclick="setView('editor', this)">2. 路线工作台（公共交通 + 腾讯地图深度个性化图层）</button>
+    <button class="pill" onclick="setView('auth-export', this)">3. 账号注册登录 + 固定模板海报导出</button>
+  </div>
+  <div>
+    <button class="pill" onclick="toggleDark(this)">切换 白天 / 黑夜 预览</button>
+  </div>
+</div>
+
+<main id="stage" class="stage theme-a">
+  <div class="container">
+
+    <!-- RATIONALE BANNER -->
+    <section class="rationale" id="rationaleBox">
+      <div>
+        <h2 id="ratTitle">方案 A：量化线场仪器风（Quantized Field + Precision Tool）— 首选推荐</h2>
+        <p id="ratDesc">
+          针对你指定的 StyleKit「量化线场」与“多功能工具型路线规划（非纯旅游攻略）”定位定制：首页采用暖白纸感（#FAFAF8）+ 60×30 四档离散竖线重构的动态路线拓扑场 + 无模糊叠层底板（Stacked Plate）；编辑器保持高对比实色面板与流畅地图视野，不引入圆周旅迹的 AI 聊天侧栏和生活化账本，聚焦多场景（城市通勤、外勤巡检、自驾考察、旅行）排线效率。
+        </p>
+      </div>
+      <div class="spec-kv" id="ratSpecs">
+        <div><span>TYPOGRAPHY</span>Instrument Serif 标题 + Geist 正文 + Mono 坐标</div>
+        <div><span>SURFACE &amp; DEPTH</span>#FAFAF8 纸面 + 6px 实体叠板（零廉价模糊阴影）</div>
+        <div><span>ACCENT</span>Electric Cobalt #2152E7 + 8 套高对比日程色</div>
+        <div><span>EDITOR LAYOUT</span>单主工作台 + 可选天总览条，地图可视面积 ≥ 72%</div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 1: HOME ==================== -->
+    <section id="view-home">
+      <nav class="mock-nav">
+        <div class="brand-lockup">
+          <div class="logo-box" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+              <path d="M5 19V9m4.5 10V5m5 14V8m4.5 11V4" stroke="currentColor" stroke-width="2.2" stroke-linecap="butt"/>
+              <circle cx="5" cy="14" r="2.3" fill="#fff" stroke="#2152E7" stroke-width="1.2"/>
+              <circle cx="14.5" cy="10" r="2.3" fill="#fff" stroke="#2152E7" stroke-width="1.2"/>
+              <circle cx="19" cy="6" r="2.3" fill="#EC353E"/>
+            </svg>
+          </div>
+          <span>Route Atlas</span>
+          <span class="meta-mono">MULTI-MODAL ROUTE STUDIO</span>
+        </div>
+        <div class="nav-actions">
+          <button class="btn-outline" onclick="setViewById('auth-export')">登录 / 注册账号</button>
+          <button class="btn-primary">+ 新建路线图</button>
+        </div>
+      </nav>
+
+      <div class="hero-grid">
+        <div class="hero-copy">
+          <div>
+            <div class="eyebrow">
+              <span>GRID 60×30 · FOUR WEIGHTS</span>
+              <span>·</span>
+              <span>GCJ-02 ROAD &amp; METRO TOPOLOGY</span>
+            </div>
+            <h1 class="hero-title">把离散的地点，<br/>排成精确可达的路线。</h1>
+            <p class="hero-sub">
+              不止于旅行。支持自驾、公共交通（地铁/公交分段换乘）、骑行与步行的多点排线工作台——算法级顺路优化、多人实时共编、深度定制地图图层与一键路书海报导出。
+            </p>
+            <div class="mode-strip">
+              <span class="mode-chip">🚗 驾车路网</span>
+              <span class="mode-chip new-tag">🚇 公共交通（地铁线色 + 换乘）NEW</span>
+              <span class="mode-chip">🚲 骑行道</span>
+              <span class="mode-chip">🚶 步行接驳</span>
+              <span class="mode-chip">🖼️ 模板路书导出 NEW</span>
+            </div>
+          </div>
+          <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:center;">
+            <button class="btn-primary" style="padding:12px 24px; font-size:14px;">立即创建路线 →</button>
+            <button class="btn-outline" style="padding:12px 20px; font-size:14px;" onclick="setViewById('editor')">体验编辑器预览</button>
+            <span class="meta-mono">已支持访客无感试用 · 登录后永久云端绑定</span>
+          </div>
+        </div>
+
+        <!-- Interactive Quantized Line Field Hero Canvas -->
+        <div class="plate-wrap">
+          <div class="plate-under"></div>
+          <div class="field-card">
+            <canvas id="qfCanvas" aria-hidden="true"></canvas>
+            <div class="field-top">
+              <span class="field-coord">QUANTIZED FIELD · 4 DISCRETE WEIGHTS</span>
+              <span class="field-coord" id="scanCoord">SCAN [18.0, 12.0] → [44.0, 21.0]</span>
+            </div>
+            <div class="field-bottom">
+              <div>
+                <div style="font-size:12px; opacity:0.8;">移动鼠标体验阻尼弹簧线场与节点捕获框</div>
+                <div style="font-size:20px; font-weight:600; letter-spacing:-0.01em;">Multi-Stop Topology Reconstruction</div>
+              </div>
+              <span class="field-coord">60 FPS · DPR 2x</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="section-head">
+        <h3>我的路线库 · 支持多场景工具化管理</h3>
+        <span class="meta-mono">账号已同步 · @masai_planner · 3 张路线图</span>
+      </div>
+
+      <div class="cards-3">
+        <article class="route-card">
+          <div class="route-thumb">
+            <svg width="100%" height="100%" viewBox="0 0 280 100" fill="none">
+              <path d="M20 78 L78 56 L138 62 L202 26 L256 34" stroke="#2152E7" stroke-width="3.5" stroke-linecap="round"/>
+              <path d="M78 56 L138 62" stroke="#0060A4" stroke-width="4" stroke-dasharray="6 4"/>
+              <circle cx="20" cy="78" r="5" fill="#2152E7"/><circle cx="78" cy="56" r="5" fill="#0060A4"/>
+              <circle cx="138" cy="62" r="5" fill="#0060A4"/><circle cx="202" cy="26" r="5" fill="#17C27B"/>
+              <circle cx="256" cy="34" r="5" fill="#EC353E"/>
+            </svg>
+          </div>
+          <div>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+              <strong>上海轨交+步行门店巡检路线</strong>
+              <span class="meta-mono">🚇 公交/地铁</span>
+            </div>
+            <div class="meta-mono">上海市 · 2 天 · 11 个节点 · 含 2号线/10号线换乘</div>
+          </div>
+        </article>
+
+        <article class="route-card">
+          <div class="route-thumb">
+            <svg width="100%" height="100%" viewBox="0 0 280 100" fill="none">
+              <path d="M28 30 L95 24 L165 72 L245 45" stroke="#FF6A3D" stroke-width="3.5" stroke-linecap="round"/>
+              <circle cx="28" cy="30" r="5" fill="#FF6A3D"/><circle cx="95" cy="24" r="5" fill="#FF6A3D"/>
+              <circle cx="165" cy="72" r="5" fill="#FF6A3D"/><circle cx="245" cy="45" r="5" fill="#FF6A3D"/>
+            </svg>
+          </div>
+          <div>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+              <strong>川西环线自驾勘察路书</strong>
+              <span class="meta-mono">🚗 自驾</span>
+            </div>
+            <div class="meta-mono">成都市 · 4 天 · 18 个节点 · 已生成手帐海报</div>
+          </div>
+        </article>
+
+        <article class="route-card" style="border-style:dashed; justify-content:center; align-items:center; text-align:center; min-height:210px;">
+          <div>
+            <div style="font-size:24px; margin-bottom:6px;">＋</div>
+            <div style="font-weight:600; font-size:14px;">新建多点路线图</div>
+            <div class="meta-mono" style="margin-top:4px;">支持批量粘贴 30 个地址或地图点选</div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 2: EDITOR (TRANSIT + DEEP MAP LAYERS) ==================== -->
+    <section id="view-editor" class="hidden">
+      <div class="editor-mock" id="editorGrid">
+        <!-- Optional Multi-Day Overview Column shown prominently in Scheme C -->
+        <aside class="ed-panel hidden" id="boardCol">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong style="font-size:13px;">日程看板 (Overview)</strong>
+            <span class="meta-mono">4 DAYS</span>
+          </div>
+          <div class="stop-item" style="border-color:var(--p-accent);">
+            <div><strong style="font-size:12px; color:#1D9BF0;">DAY 1 · 浦西核心</strong><div class="meta-mono">武康大楼 → 豫园 · 4 站</div></div>
+          </div>
+          <div class="stop-item">
+            <div><strong style="font-size:12px; color:#FF6A3D;">DAY 2 · 陆家嘴沿江</strong><div class="meta-mono">邮政博物馆 → 滨江 · 3 站</div></div>
+          </div>
+          <div class="stop-item">
+            <div><strong style="font-size:12px;">待安排候选池 (Pool)</strong><div class="meta-mono">2 个备选点 · 支持地图气泡显隐</div></div>
+          </div>
+        </aside>
+
+        <!-- Active Day Panel with Public Transit Mode -->
+        <aside class="ed-panel">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <div>
+              <span style="background:#1D9BF0; color:#0F1222; font-weight:700; font-size:11px; padding:2px 8px; border-radius:999px;">Day 1</span>
+              <strong style="font-size:14px; margin-left:6px;">上海城市调研线</strong>
+            </div>
+            <span class="meta-mono">54 分钟 · 11.8 km</span>
+          </div>
+
+          <!-- 4 Travel Modes including Public Transit -->
+          <div class="seg-modes" aria-label="出行方式">
+            <button type="button">🚗 驾车</button>
+            <button type="button" class="on">🚇 公交/地铁</button>
+            <button type="button">🚲 骑行</button>
+            <button type="button">🚶 步行</button>
+          </div>
+
+          <div class="meta-mono" style="padding:6px 10px; background:var(--p-card); border-radius:8px;">
+            公共交通路线 · 含地铁官方线路色与步行换乘接驳；智能排序使用路网估算/缓存耗时矩阵
+          </div>
+
+          <div class="stop-item">
+            <div style="display:flex; align-items:center; gap:9px;">
+              <span class="stop-num">1</span>
+              <div>
+                <div style="font-size:13px; font-weight:600;">武康大楼</div>
+                <div class="meta-mono">淮海中路1850号 · 起点锁定</div>
+              </div>
+            </div>
+            <span class="btn-outline" style="padding:4px 9px; font-size:11px;">去这里</span>
+          </div>
+
+          <!-- Transit Step Breakdown -->
+          <div class="transit-connector">
+            <div><span class="meta-mono">步行 320m (5分钟) 至 交通大学站 7口</span></div>
+            <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
+              <span class="subway-pill">地铁 10号线</span>
+              <span class="meta-mono">往基隆路 · 4 站 (豫园站 1口出) · ¥4</span>
+            </div>
+            <div><span class="meta-mono">步行 410m (6分钟) · 共 24 分钟 / 6.2 km</span></div>
+          </div>
+
+          <div class="stop-item">
+            <div style="display:flex; align-items:center; gap:9px;">
+              <span class="stop-num">2</span>
+              <div>
+                <div style="font-size:13px; font-weight:600;">豫园商城</div>
+                <div class="meta-mono">方浜中路265号 · 备注：南翔馒头店</div>
+              </div>
+            </div>
+            <span class="btn-outline" style="padding:4px 9px; font-size:11px;">去这里</span>
+          </div>
+
+          <div class="transit-connector">
+            <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
+              <span class="bus-pill">都市观光1线 / 64路</span>
+              <span class="meta-mono">3 站 · 换乘少 · 30 分钟 / 5.6 km</span>
+            </div>
+          </div>
+
+          <div class="stop-item">
+            <div style="display:flex; align-items:center; gap:9px;">
+              <span class="stop-num">3</span>
+              <div>
+                <div style="font-size:13px; font-weight:600;">上海邮政博物馆</div>
+                <div class="meta-mono">北苏州路250号</div>
+              </div>
+            </div>
+            <span class="btn-outline" style="padding:4px 9px; font-size:11px;">去这里</span>
+          </div>
+        </aside>
+
+        <!-- Deeply Customized Tencent Map Stage -->
+        <div class="map-stage">
+          <div class="map-floating-top">
+            <div class="glass-pill">🔍 搜索地点、地铁站，或粘贴多行地址…</div>
+            <div style="display:flex; gap:8px;">
+              <span class="glass-pill">👤 @masai_planner</span>
+              <button class="btn-primary" onclick="setViewById('auth-export')">分享与导出海报</button>
+            </div>
+          </div>
+
+          <!-- Simulated Custom Map Canvas: VectorBaseMap + MultiCircle Isochrone + Rainbow/Transit MultiPolyline + Arc Overview -->
+          <svg width="100%" height="100%" viewBox="0 0 760 560" preserveAspectRatio="xMidYMid slice">
+            <defs>
+              <pattern id="gridPat" width="40" height="40" patternUnits="userSpaceOnUse">
+                <path d="M 40 0 L 0 0 0 40" fill="none" stroke="rgba(100,116,139,0.12)" stroke-width="1"/>
+              </pattern>
+            </defs>
+            <rect width="760" height="560" fill="url(#gridPat)"/>
+            <!-- Suzhou Creek & Huangpu River stylized water -->
+            <path d="M0 230 Q 260 205, 430 235 T 760 180" fill="none" stroke="rgba(56, 189, 248, 0.28)" stroke-width="26"/>
+            <path d="M475 0 Q 455 260, 520 560" fill="none" stroke="rgba(56, 189, 248, 0.34)" stroke-width="44"/>
+
+            <!-- Custom Layer 1: MultiPolygon / MultiCircle 500m Walk Catchment Buffer around stops -->
+            <circle cx="155" cy="390" r="58" fill="rgba(33, 82, 231, 0.08)" stroke="rgba(33, 82, 231, 0.32)" stroke-dasharray="4 4"/>
+            <circle cx="415" cy="325" r="58" fill="rgba(0, 96, 164, 0.08)" stroke="rgba(0, 96, 164, 0.32)" stroke-dasharray="4 4"/>
+
+            <!-- Custom Layer 2: TMap.visualization.Arc Cross-Day / Long-Haul Overview Curve -->
+            <path d="M510 185 Q 615 120, 645 280" fill="none" stroke="rgba(255, 106, 61, 0.45)" stroke-width="2.5" stroke-dasharray="6 6"/>
+
+            <!-- Custom Layer 3: Transit Multi-Segment Rainbow Polyline (Walk dashed -> Metro Line_Color solid -> Walk -> Bus) -->
+            <path d="M155 390 L 195 368" fill="none" stroke="#64748B" stroke-width="4" stroke-dasharray="5 5"/>
+            <path d="M195 368 L 285 358 L 365 342 L 398 332" fill="none" stroke="#0060A4" stroke-width="6" stroke-linecap="round"/>
+            <path d="M398 332 L 415 325" fill="none" stroke="#64748B" stroke-width="4" stroke-dasharray="5 5"/>
+            <path d="M415 325 L 435 255 L 468 212 L 510 185" fill="none" stroke="#0B8457" stroke-width="5" stroke-linecap="round"/>
+
+            <!-- Transfer Station Pill via MultiLabel / DOMOverlay -->
+            <rect x="172" y="343" width="84" height="20" rx="10" fill="#0060A4"/>
+            <text x="214" y="357" fill="#fff" font-size="10" font-weight="700" text-anchor="middle">10号线 · 交大站</text>
+
+            <rect x="366" y="294" width="76" height="20" rx="10" fill="#0060A4"/>
+            <text x="404" y="308" fill="#fff" font-size="10" font-weight="700" text-anchor="middle">豫园站 1口</text>
+
+            <!-- Numbered Stop Markers -->
+            <g transform="translate(155,390)">
+              <circle r="16" fill="#1D9BF0" stroke="#fff" stroke-width="2.5"/><text y="4" fill="#0F1222" font-size="12" font-weight="700" text-anchor="middle">1</text>
+            </g>
+            <g transform="translate(415,325)">
+              <circle r="16" fill="#1D9BF0" stroke="#fff" stroke-width="2.5"/><text y="4" fill="#0F1222" font-size="12" font-weight="700" text-anchor="middle">2</text>
+            </g>
+            <g transform="translate(510,185)">
+              <circle r="16" fill="#1D9BF0" stroke="#fff" stroke-width="2.5"/><text y="4" fill="#0F1222" font-size="12" font-weight="700" text-anchor="middle">3</text>
+            </g>
+          </svg>
+
+          <!-- Custom Tencent Map Layer Controller Drawer -->
+          <div class="layer-drawer">
+            <div style="font-weight:700; margin-bottom:6px; display:flex; justify-content:space-between;">
+              <span>腾讯地图 · 个性化图层控制</span>
+              <span class="meta-mono">TMap GL</span>
+            </div>
+            <div class="layer-row"><span>底图要素精简 (VectorBaseMap)</span><strong style="color:var(--p-detect);">纯净路网</strong></div>
+            <div class="layer-row"><span>地铁线路官方色 + 换乘站标</span><strong>已开启</strong></div>
+            <div class="layer-row"><span>站点 500m 步行可达圈 (MultiCircle)</span><strong>已开启</strong></div>
+            <div class="layer-row"><span>实时路况图层 (TrafficBaseMap)</span><span class="meta-mono">关闭</span></div>
+            <div class="layer-row"><span>跨天流向弧线层 (visualization.Arc)</span><strong>已开启</strong></div>
+            <div class="layer-row"><span>卫星影像叠加 (SatelliteBaseMap)</span><span class="meta-mono">关闭</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 3: AUTH & POSTER EXPORT ==================== -->
+    <section id="view-auth-export" class="hidden">
+      <div class="split-2">
+        <!-- Username + Password Auth Card -->
+        <div class="auth-card">
+          <div class="eyebrow">ACCOUNT SYSTEM · 无重名账号 + 访客行程无损合并</div>
+          <h3 style="font-size:22px; margin-bottom:6px;">注册 / 登录 Route Atlas</h3>
+          <p style="font-size:13px; color:var(--p-muted); margin-bottom:18px;">
+            用户名全局唯一；密码至少 8 位（服务端 Argon2id/scrypt 哈希存储）。注册或登录成功后，当前浏览器的访客行程自动归属到你的正式账号下。
+          </p>
+          <div class="field-group">
+            <label>用户名（唯一，3–24 位字母/数字/下划线/中文，不可重名）</label>
+            <input class="field-input" type="text" value="masai_planner" readonly />
+            <div class="meta-mono" style="color:#0B8457; margin-top:4px;">✓ 该用户名可用，未与他人重复</div>
+          </div>
+          <div class="field-group">
+            <label>密码（8–72 位字符）</label>
+            <input class="field-input" type="password" value="••••••••••••" readonly />
+            <div class="meta-mono" style="margin-top:4px;">密码强度符合要求（≥ 8 位）</div>
+          </div>
+          <div class="field-group">
+            <label>确认密码（注册模式显示）</label>
+            <input class="field-input" type="password" value="••••••••••••" readonly />
+          </div>
+          <div style="display:flex; gap:10px; margin-top:18px;">
+            <button class="btn-primary" style="flex:1; padding:11px;">注册并绑定当前行程</button>
+            <button class="btn-outline" style="padding:11px 16px;">已有账号登录</button>
+          </div>
+        </div>
+
+        <!-- Share & Fixed-Template AI Illustrated Poster Export Modal -->
+        <div class="export-modal">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+            <h3 style="font-size:18px;">分享与路线导出</h3>
+            <span class="meta-mono">固定排版引擎 + Orbitix 专属插画 API</span>
+          </div>
+
+          <!-- Top quick export bar inspired by screenshot -->
+          <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; margin-bottom:18px;">
+            <div class="route-card" style="padding:10px; align-items:center; text-align:center; gap:4px;">
+              <strong>🔗</strong><span style="font-size:12px;">复制查看链接</span>
+            </div>
+            <div class="route-card" style="padding:10px; align-items:center; text-align:center; gap:4px;">
+              <strong>👥</strong><span style="font-size:12px;">邀请共同编辑</span>
+            </div>
+            <div class="route-card" style="padding:10px; align-items:center; text-align:center; gap:4px;">
+              <strong>📄</strong><span style="font-size:12px;">打印 / 路书 PDF</span>
+            </div>
+            <div class="route-card" style="padding:10px; align-items:center; text-align:center; gap:4px; border-color:var(--p-accent);">
+              <strong>🖼️</strong><span style="font-size:12px; color:var(--p-detect); font-weight:600;">分享长图海报</span>
+            </div>
+          </div>
+
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong style="font-size:13px;">选择固定版式模板（文字/地图路径精准排版，地标插画由服务端 AI 生成）</strong>
+            <span class="meta-mono">✓ 附带分享二维码</span>
+          </div>
+
+          <div class="poster-grid">
+            <!-- Template 1: Route Journal / Hand-account Edition -->
+            <div class="poster-tpl selected">
+              <div class="poster-head"><span>模板一 · 路线手帐版（Journal）</span><span>✓ 已选</span></div>
+              <div class="poster-body">
+                <div style="display:flex; justify-content:space-between; border-bottom:1px solid #E2E8F0; padding-bottom:8px;">
+                  <div>
+                    <div style="font-family:var(--font-mono); font-size:9px; color:#2152E7;">ROUTE ATLAS · DAY 1</div>
+                    <div style="font-size:15px; font-weight:800;">上海城市调研精华线</div>
+                  </div>
+                  <div style="width:42px; height:42px; border-radius:8px; background:linear-gradient(135deg,#DBEAFE,#93C5FD); display:grid; place-items:center; font-size:9px; text-align:center; font-weight:600;">AI 地标<br/>手绘贴纸</div>
+                </div>
+                <div style="background:#EFF6FF; border-radius:8px; padding:8px; height:84px; position:relative;">
+                  <svg width="100%" height="100%" viewBox="0 0 200 68">
+                    <path d="M20 52 L88 38 L175 16" fill="none" stroke="#2152E7" stroke-width="2.5"/>
+                    <circle cx="20" cy="52" r="4" fill="#2152E7"/><circle cx="88" cy="38" r="4" fill="#0060A4"/><circle cx="175" cy="16" r="4" fill="#17C27B"/>
+                  </svg>
+                </div>
+                <div>① 武康大楼 → 🚇 10号线 → ② 豫园 → 🚌 64路 → ③ 邮政博物馆</div>
+                <div style="display:flex; justify-content:space-between; align-items:center; padding-top:6px; border-top:1px dashed #CBD5E1; font-size:10px; color:#64748B;">
+                  <span>扫码查看交互路线与导航</span>
+                  <span>[QR] Route Atlas</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Template 2: Precision Card / Blueprint Guide Edition -->
+            <div class="poster-tpl">
+              <div class="poster-head" style="background:#14161A;"><span>模板二 · 拓扑卡片版（Atlas Card）</span><span>○</span></div>
+              <div class="poster-body">
+                <div style="font-size:15px; font-weight:800;">上海轨交+步行 11.8km</div>
+                <div style="display:flex; flex-direction:column; gap:6px;">
+                  <div style="background:#2152E7; color:#fff; padding:7px 9px; border-radius:8px;">
+                    <strong>01 武康大楼</strong> · 淮海中路1850号
+                  </div>
+                  <div style="background:#0F172A; color:#fff; padding:7px 9px; border-radius:8px;">
+                    <strong>02 豫园商城</strong> · 地铁10号线 24min
+                  </div>
+                  <div style="background:#E2E8F0; color:#0F172A; padding:7px 9px; border-radius:8px;">
+                    <strong>03 上海邮政博物馆</strong> · 公交 30min
+                  </div>
+                </div>
+                <div style="display:flex; justify-content:space-between; align-items:center; padding-top:6px; border-top:1px solid #E2E8F0; font-size:10px; color:#64748B;">
+                  <span>Route Atlas 精确制图模板</span>
+                  <span>[QR]</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div style="display:flex; gap:10px;">
+            <button class="btn-primary" style="flex:1; padding:11px;">✨ 生成插画并渲染高清 PNG</button>
+            <button class="btn-outline" style="padding:11px 18px;">↓ 下载已生成海报</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+</main>
+
+<script>
+  const RATIONALE = {
+    a: {
+      title: "方案 A：量化线场仪器风（Quantized Field + Precision Tool）— 首选推荐",
+      desc: "针对你指定的 StyleKit「量化线场」与“多功能工具型路线规划（非纯旅游攻略）”定位定制：首页采用暖白纸感（#FAFAF8）+ 60×30 四档离散竖线重构的动态路线拓扑场 + 无模糊叠层底板（Stacked Plate）；编辑器保持高对比实色面板与流畅地图视野，不引入圆周旅迹的 AI 聊天侧栏和生活化账本，聚焦多场景排线效率。",
+      specs: [
+        ["TYPOGRAPHY", "Instrument Serif 标题 + Geist 正文 + Mono 坐标"],
+        ["SURFACE & DEPTH", "#FAFAF8 纸面 + 6px 实体叠板（零廉价模糊阴影）"],
+        ["ACCENT", "Electric Cobalt #2152E7 + 8 套高对比日程色"],
+        ["EDITOR LAYOUT", "单主工作台 + 顶部天快切，地图可视面积 ≥ 72%"]
+      ]
+    },
+    b: {
+      title: "方案 B：瑞士制图工作台（Neo-Swiss Cartographic Workbench）",
+      desc: "源自 AI Web Style 的 Neo-Swiss 与 Blueprint 工程制图体系：纯白/近黑高锐度网格、4px 小圆角、1px 实线分割、等宽坐标参数与单一工业红强调色。极度硬核、克制、零装饰，适合高频外勤调度、城市勘察、物流巡检等重度效率工具用户。",
+      specs: [
+        ["TYPOGRAPHY", "单一可变无衬线字重对比 (400–800) + 等宽数字"],
+        ["SURFACE & DEPTH", "1px 实线网格划分，4px 锐利边角，零投影"],
+        ["ACCENT", "墨黑 #0B0D12 主动作 + 工业信号红 #E52E2E"],
+        ["EDITOR LAYOUT", "高密度紧凑列表，同屏可浏览更多站点与换乘"]
+      ]
+    },
+    c: {
+      title: "方案 C：多栏画布看板风（Multi-Column Board + Map Split）",
+      desc: "吸收圆周旅迹网页版“总览列 + 当前日程列 + 右侧地图”的优点，但彻底剥离其 AI 聊天栏与旅游账单图库：在宽屏（≥1280px）下支持一键展开双栏看板（跨天拖拽更直观），窄屏自动折叠回单栏。",
+      specs: [
+        ["TYPOGRAPHY", "Geist / 系统无衬线圆润现代排版"],
+        ["SURFACE & DEPTH", "冷白画布 #F2F5FA + 22px 柔和浮层面板"],
+        ["ACCENT", "亮钴蓝 #2563EB + 交通方式彩色胶囊"],
+        ["EDITOR LAYOUT", "可切换「单栏地图优先 / 双栏跨天看板」双形态"]
+      ]
+    }
+  };
+
+  let currentScheme = 'a';
+  let isDark = false;
+
+  function setScheme(s, btn) {
+    currentScheme = s;
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const stage = document.getElementById('stage');
+    stage.className = 'stage theme-' + s + (isDark ? ' dark-mode' : '');
+    const r = RATIONALE[s];
+    document.getElementById('ratTitle').textContent = r.title;
+    document.getElementById('ratDesc').textContent = r.desc;
+    document.getElementById('ratSpecs').innerHTML = r.specs
+      .map(([k, v]) => `<div><span>${k}</span>${v}</div>`).join('');
+    const ed = document.getElementById('editorGrid');
+    const bc = document.getElementById('boardCol');
+    if (s === 'c') {
+      ed.classList.add('board-layout');
+      bc.classList.remove('hidden');
+    } else {
+      ed.classList.remove('board-layout');
+      bc.classList.add('hidden');
+    }
+    drawField();
+  }
+
+  function setView(v, btn) {
+    document.querySelectorAll('.view-pills .pill').forEach(b => b.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+    ['home', 'editor', 'auth-export'].forEach(id => {
+      document.getElementById('view-' + id).classList.toggle('hidden', id !== v);
+    });
+    if (v === 'home') requestAnimationFrame(drawField);
+  }
+
+  function setViewById(v) {
+    const pills = document.querySelectorAll('.view-pills .pill');
+    const idx = v === 'home' ? 0 : v === 'editor' ? 1 : 2;
+    setView(v, pills[idx]);
+  }
+
+  function toggleDark(btn) {
+    isDark = !isDark;
+    const stage = document.getElementById('stage');
+    stage.classList.toggle('dark-mode', isDark);
+    btn.classList.toggle('active', isDark);
+    drawField();
+  }
+
+  // Deterministic Quantized Line Field (60 cols x 30 segments, 4 discrete weights)
+  const canvas = document.getElementById('qfCanvas');
+  const ctx = canvas.getContext('2d');
+  const COLS = 60, ROWS = 30;
+  const baseLum = new Float32Array(COLS * ROWS);
+  // Pre-sample an S-curve route + 3 waypoint nodes once (no per-frame pixel read)
+  for (let c = 0; c < COLS; c++) {
+    for (let r = 0; r < ROWS; r++) {
+      const nx = c / (COLS - 1), ny = r / (ROWS - 1);
+      const curveX = 0.5 + 0.28 * Math.sin((ny - 0.5) * Math.PI * 1.35);
+      const distCurve = Math.abs(nx - curveX);
+      let v = Math.max(0, 1 - distCurve / 0.16) * 0.78;
+      const nodes = [[0.24, 0.78], [0.50, 0.50], [0.76, 0.22]];
+      for (const [px, py] of nodes) {
+        const d = Math.hypot(nx - px, (ny - py) * 0.85);
+        if (d < 0.13) v = Math.max(v, 1 - d / 0.13);
+      }
+      baseLum[r * COLS + c] = Math.min(1, v);
+    }
+  }
+
+  let pointer = { x: -999, y: -999, pulse: 0 };
+  canvas.addEventListener('pointermove', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    pointer.x = e.clientX - rect.left;
+    pointer.y = e.clientY - rect.top;
+    pointer.pulse = 1;
+    const gx = ((pointer.x / Math.max(1, rect.width)) * 60).toFixed(1);
+    const gy = ((pointer.y / Math.max(1, rect.height)) * 30).toFixed(1);
+    document.getElementById('scanCoord').textContent = `SCAN [${gx}, ${gy}] · 4 LEVELS`;
+  });
+
+  function drawField(ts = 0) {
+    if (!canvas || canvas.offsetWidth === 0) return;
+    const dpr = window.devicePixelRatio || 1;
+    const w = canvas.offsetWidth, h = canvas.offsetHeight;
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    const padX = 26, padY = 54;
+    const plotW = w - padX * 2, plotH = h - padY * 2;
+    const cellW = plotW / COLS, segH = plotH / ROWS;
+    const weights = [0.45, 1.25, 2.45, 3.9];
+    const alphas = [0.18, 0.58, 0.88, 1.0];
+    const strokeRgb = currentScheme === 'b' ? '245, 247, 250' : '194, 220, 255';
+    const t = ts * 0.001;
+    pointer.pulse *= 0.92;
+
+    for (let level = 0; level < 4; level++) {
+      ctx.beginPath();
+      ctx.lineWidth = weights[level];
+      ctx.strokeStyle = `rgba(${strokeRgb}, ${alphas[level]})`;
+      ctx.lineCap = 'butt';
+      for (let c = 0; c < COLS; c++) {
+        for (let r = 0; r < ROWS; r++) {
+          const noise = Math.sin(c * 0.22 + r * 0.25 - t * 1.1) * 0.08;
+          const lum = baseLum[r * COLS + c] * 0.94 + noise;
+          const q = lum < 0.14 ? 0 : lum < 0.42 ? 1 : lum < 0.80 ? 2 : 3;
+          if (q !== level) continue;
+          let x = padX + (c + 0.5) * cellW;
+          let y = padY + r * segH;
+          if (pointer.pulse > 0.02) {
+            const dx = x - pointer.x, dy = y - pointer.y;
+            const dist = Math.hypot(dx, dy);
+            const rad = plotW * 0.22;
+            if (dist < rad && dist > 0.1) {
+              const inf = Math.pow(1 - dist / rad, 2) * pointer.pulse * 14;
+              x += (dx / dist) * inf;
+              y += (dy / dist) * inf * 0.55;
+            }
+          }
+          ctx.moveTo(x, y + 0.8);
+          ctx.lineTo(x, y + segH - 1.2);
+        }
+      }
+      ctx.stroke();
+    }
+
+    // Detection scan boxes over brightest waypoint clusters
+    const boxes = [[0.24, 0.78, "WP-01 START"], [0.50, 0.50, "WP-02 METRO"], [0.76, 0.22, "WP-03 DEST"]];
+    ctx.strokeStyle = currentScheme === 'b' ? '#FF4747' : '#91DCFF';
+    ctx.lineWidth = 1.2;
+    ctx.font = '10px monospace';
+    ctx.fillStyle = '#FFFFFF';
+    boxes.forEach(([bx, by, label], i) => {
+      const cx = padX + bx * plotW, cy = padY + by * plotH;
+      ctx.strokeRect(cx - 22, cy - 18, 44, 36);
+      ctx.fillText(label, cx - 22, cy - 22);
+      if (i > 0) {
+        const [px, py] = boxes[i - 1];
+        ctx.beginPath();
+        ctx.moveTo(padX + px * plotW + 18, padY + py * plotH - 12);
+        ctx.lineTo(cx - 18, cy + 12);
+        ctx.stroke();
+      }
+    });
+  }
+
+  window.addEventListener('resize', () => requestAnimationFrame(drawField));
+  requestAnimationFrame(drawField);
+</script>
+</body>
+</html>

@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    background: transparent !important;
+    color: var(--foreground);
+    font-family: var(--font-sans, system-ui, sans-serif);
+  }
+  .wrap { display: flex; flex-direction: column; gap: 16px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  @media (max-width: 640px) { .grid3 { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--card);
+    color: var(--card-foreground, var(--foreground));
+    border: 1px solid var(--border);
+    border-radius: var(--radius, 12px);
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .card.rec { border: 2px solid var(--primary); }
+  .tag {
+    display: inline-block;
+    font-family: var(--font-mono, monospace);
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--secondary);
+    color: var(--secondary-foreground, var(--foreground));
+    width: fit-content;
+  }
+  .tag.pri { background: var(--primary); color: var(--primary-foreground, #fff); }
+  h3 { font-size: 15px; font-weight: 700; line-height: 1.35; }
+  p { font-size: 12.5px; color: var(--muted-foreground, var(--foreground)); opacity: 0.86; line-height: 1.55; }
+  .mini-screen {
+    height: 148px;
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .ms-a { background: #FAFAF8; color: #202220; }
+  .ms-b { background: #FFFFFF; color: #0B0D12; border-radius: 2px; }
+  .ms-c { background: #F2F5FA; color: #0F172A; border-radius: 14px; }
+  .kv { font-size: 11.5px; display: flex; flex-direction: column; gap: 5px; border-top: 1px solid var(--border); padding-top: 10px; }
+  .kv div { display: flex; justify-content: space-between; gap: 8px; }
+  .kv span:first-child { opacity: 0.68; font-family: var(--font-mono, monospace); }
+
+  .feat-strip {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius, 12px);
+    padding: 16px;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+  }
+  @media (max-width: 640px) { .feat-strip { grid-template-columns: 1fr; } }
+  .feat-box {
+    background: var(--secondary);
+    border-radius: 8px;
+    padding: 12px;
+    font-size: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .feat-box strong { font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="grid3">
+    <!-- Proposal A -->
+    <div class="card rec">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span class="tag pri">方案 A · 推荐</span>
+        <span class="tag">Quantized Field</span>
+      </div>
+      <h3>量化线场仪器风</h3>
+      <div class="mini-screen ms-a">
+        <div style="display:flex; justify-content:space-between; font-size:10px; font-family:monospace;">
+          <span>Route Atlas</span><span>[登录] [+新建]</span>
+        </div>
+        <div style="display:grid; grid-template-columns:1.1fr 0.9fr; gap:8px; align-items:center;">
+          <div>
+            <div style="font-family:Georgia,serif; font-size:15px; line-height:1.1; font-weight:600;">离散地点，<br/>精确排线。</div>
+            <div style="font-size:9px; color:#686B64; margin-top:4px;">驾车 · 地铁公交 · 骑行 · 步行</div>
+          </div>
+          <div style="background:#2152E7; height:84px; border-radius:9px; padding:6px; display:flex; align-items:center; justify-content:center;">
+            <svg width="100%" height="68" viewBox="0 0 110 68">
+              <g stroke="#C2DCFF" stroke-linecap="butt">
+                <line x1="14" y1="8" x2="14" y2="60" stroke-width="1"/><line x1="22" y1="8" x2="22" y2="60" stroke-width="2.4"/>
+                <line x1="30" y1="8" x2="30" y2="60" stroke-width="3.6"/><line x1="38" y1="8" x2="38" y2="60" stroke-width="2.4"/>
+                <line x1="46" y1="8" x2="46" y2="60" stroke-width="1"/><line x1="54" y1="8" x2="54" y2="60" stroke-width="3.6"/>
+                <line x1="62" y1="8" x2="62" y2="60" stroke-width="2.4"/><line x1="70" y1="8" x2="70" y2="60" stroke-width="1"/>
+                <line x1="78" y1="8" x2="78" y2="60" stroke-width="2.4"/><line x1="86" y1="8" x2="86" y2="60" stroke-width="3.6"/>
+                <line x1="94" y1="8" x2="94" y2="60" stroke-width="1"/>
+              </g>
+              <rect x="21" y="38" width="18" height="16" fill="none" stroke="#91DCFF" stroke-width="1.2"/>
+              <rect x="77" y="14" width="18" height="16" fill="none" stroke="#91DCFF" stroke-width="1.2"/>
+            </svg>
+          </div>
+        </div>
+        <div style="font-size:9px; font-family:monospace; color:#2152E7;">#FAFAF8 纸感 + 6px 实体叠板 + 钴蓝 #2152E7</div>
+      </div>
+      <p>将 StyleKit「量化线场」用于首页主视觉与场景卡片（四档竖线重构路线拓扑 + 弹簧阻尼交互）；进入编辑器切换为冷静高对比实色工具台，兼顾独特品牌审美与高频排线效率。</p>
+      <div class="kv">
+        <div><span>圆角体系</span><span>17px 卡片 / 胶囊按钮</span></div>
+        <div><span>字体层次</span><span>衬线标题 + Geist + 等宽坐标</span></div>
+        <div><span>工作台布局</span><span>单主面板 + 顶部天快切</span></div>
+      </div>
+    </div>
+
+    <!-- Proposal B -->
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span class="tag">方案 B</span>
+        <span class="tag">Neo-Swiss</span>
+      </div>
+      <h3>瑞士制图工作台</h3>
+      <div class="mini-screen ms-b">
+        <div style="display:flex; justify-content:space-between; font-size:10px; font-family:monospace; border-bottom:1px solid #0B0D12; padding-bottom:4px;">
+          <strong>ROUTE ATLAS // 02</strong><span>GRID 12-COL</span>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:5px;">
+          <div style="font-size:15px; font-weight:800; letter-spacing:-0.04em;">MULTI-MODAL DISPATCH.</div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:4px; font-size:9px; font-family:monospace;">
+            <div style="border:1px solid #0B0D12; padding:4px;">01 WUKANG → METRO L10</div>
+            <div style="border:1px solid #E52E2E; color:#E52E2E; padding:4px;">02 YUYUAN → BUS 64</div>
+          </div>
+        </div>
+        <div style="font-size:9px; font-family:monospace; color:#E52E2E;">#FFFFFF 纯白 + 1px 墨线 + 信号红 #E52E2E</div>
+      </div>
+      <p>源自 AI Web Style 的 Neo-Swiss 与工程蓝图风：4px 锐利边角、零阴影、纯 1px 结构线与单一工业红指针色。信息密度最高，极度硬核理性，适合重度外勤调度与巡检工具。</p>
+      <div class="kv">
+        <div><span>圆角体系</span><span>2px–4px 锐利几何</span></div>
+        <div><span>字体层次</span><span>单一可变无衬线 + Mono</span></div>
+        <div><span>工作台布局</span><span>紧凑表格化高密度单栏</span></div>
+      </div>
+    </div>
+
+    <!-- Proposal C -->
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span class="tag">方案 C</span>
+        <span class="tag">Dual-Board</span>
+      </div>
+      <h3>多栏画布看板风</h3>
+      <div class="mini-screen ms-c">
+        <div style="display:flex; justify-content:space-between; font-size:10px;">
+          <strong>Route Atlas</strong><span style="color:#2563EB;">[画布 | 列表]</span>
+        </div>
+        <div style="display:grid; grid-template-columns:0.7fr 0.9fr 1.1fr; gap:5px; height:96px;">
+          <div style="background:#fff; border-radius:8px; padding:5px; font-size:8.5px; border:1px solid #E2E8F0;">
+            <strong>总览</strong><br/>Day 1 (4)<br/>Day 2 (3)<br/>待安排 (2)
+          </div>
+          <div style="background:#fff; border-radius:8px; padding:5px; font-size:8.5px; border:1px solid #2563EB;">
+            <strong style="color:#2563EB;">DAY 1</strong><br/>1 武康大楼<br/>🚇 10号线<br/>2 豫园
+          </div>
+          <div style="background:#DBEAFE; border-radius:8px; padding:5px; font-size:8.5px; display:grid; place-items:center; color:#1E40AF; font-weight:700;">
+            腾讯地图<br/>+ 图层抽屉
+          </div>
+        </div>
+        <div style="font-size:9px; color:#64748B;">吸收圆周旅迹双栏看板优点，去除了 AI 聊天列</div>
+      </div>
+      <p>借鉴圆周旅迹网页版“总览列 + 当天列 + 地图”的跨天编排优势，但砍掉冗杂的 AI 对话栏与账单工具箱；支持「单栏地图优先 / 双栏跨天看板」一键切换。</p>
+      <div class="kv">
+        <div><span>圆角体系</span><span>16px–22px 现代柔和面板</span></div>
+        <div><span>字体层次</span><span>Geist 无衬线 + 等宽数字</span></div>
+        <div><span>工作台布局</span><span>可折叠双栏看板 + 右侧地图</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="feat-strip">
+    <div class="feat-box">
+      <strong>🚇 1. 公共交通 + 深度地图图层</strong>
+      <span>接入腾讯 `direction/v1/transit`（返回地铁 `line_color`、上下车站口、步行接驳与票价）；地图新增 `VectorBaseMap` 要素精简、500m 步行可达圈 `MultiCircle`、跨天流向 `visualization.Arc` 与实时路况开关。</span>
+    </div>
+    <div class="feat-box">
+      <strong>🔐 2. 唯一用户名体系（≥8 位密码）</strong>
+      <span>新增账号注册/登录页与顶栏身份胶囊；用户名全局唯一校验、密码 ≥8 位服务端 `scrypt/Argon2` 哈希；支持当前浏览器访客行程一键无损归属到正式账号。</span>
+    </div>
+    <div class="feat-box">
+      <strong>🖼️ 3. 固定模板 + AI 插画海报导出</strong>
+      <span>对标你截图的「路线手帐版 / 拓扑卡片版」双固定版式：路线折线、序号、换乘与二维码由确定性排版精准渲染；地标贴纸插画由服务端代理调用 `new.orbitix.site` 生成并缓存（密钥绝不暴露前端）。</span>
+    </div>
+  </div>
+</div>
+</body>
+</html>

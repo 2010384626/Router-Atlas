@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    background: transparent !important;
+    color: var(--foreground, #111827);
+    font-family: var(--font-sans, "PingFang SC", "Inter", "Microsoft YaHei UI", system-ui, sans-serif);
+    -webkit-font-smoothing: antialiased;
+  }
+  .stack { display: flex; flex-direction: column; gap: 20px; }
+  .sec-head {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
+    margin-bottom: 10px;
+  }
+  .sec-title { font-size: 13px; font-weight: 700; color: var(--foreground, #111827); }
+  .sec-sub { font-size: 11px; color: var(--muted-foreground, #6B7280); }
+
+  /* ==================== 1. PORTAL HERO PREVIEW (NO FLOATING WINDOW) ==================== */
+  .hero-preview-shell {
+    border-radius: 16px;
+    overflow: hidden;
+    border: 1px solid var(--border, #E5E7EB);
+    background: #FFFFFF;
+    box-shadow: 0 12px 32px -12px rgba(15, 23, 42, 0.14);
+  }
+  .hero-sky {
+    position: relative;
+    height: 336px;
+    background: url("D:/Route Atlas/docs/web/mockup/hero-portal-sky.png") center/cover no-repeat;
+    display: flex;
+    flex-direction: column;
+    color: #FFFFFF;
+    overflow: hidden;
+  }
+  /* Soft misty white fade at bottom edge */
+  .hero-sky::after {
+    content: "";
+    position: absolute;
+    left: 0; right: 0; bottom: 0;
+    height: 54px;
+    background: linear-gradient(to bottom, rgba(255,255,255,0) 0%, rgba(255,255,255,0.72) 68%, #FFFFFF 100%);
+    pointer-events: none;
+  }
+  .hp-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 24px 0;
+    position: relative;
+    z-index: 2;
+  }
+  .hp-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-family: Georgia, "Songti SC", "Noto Serif SC", serif;
+    font-size: 15px;
+    font-weight: 700;
+    color: #FFFFFF;
+    text-shadow: 0 1px 6px rgba(30, 58, 138, 0.25);
+  }
+  .hp-brand img {
+    width: 24px; height: 24px; border-radius: 6px; object-fit: cover;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.16);
+  }
+  .hp-links {
+    display: flex; align-items: center; gap: 14px; font-size: 11px; color: rgba(255,255,255,0.92);
+  }
+  .hp-links .pill {
+    padding: 4px 11px; border-radius: 999px;
+    background: rgba(255, 255, 255, 0.2);
+    backdrop-filter: blur(8px);
+    font-weight: 600;
+  }
+  .hp-center {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 0 36px 28px;
+    position: relative;
+    z-index: 2;
+  }
+  .hp-center h1 {
+    font-family: Georgia, "Songti SC", "Noto Serif SC", serif;
+    font-size: 27px;
+    font-weight: 500;
+    line-height: 1.24;
+    letter-spacing: -0.015em;
+    color: #FFFFFF;
+    text-shadow: 0 2px 14px rgba(30, 58, 138, 0.22);
+    margin-bottom: 10px;
+  }
+  .hp-center p {
+    font-size: 11.5px;
+    line-height: 1.65;
+    color: rgba(255, 255, 255, 0.92);
+    max-width: 440px;
+    margin-bottom: 18px;
+    text-shadow: 0 1px 8px rgba(30, 58, 138, 0.18);
+  }
+  .hp-cta-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .hp-cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 20px;
+    border-radius: 999px;
+    background: #FFFFFF;
+    color: #111827;
+    font-size: 11.5px;
+    font-weight: 600;
+    box-shadow: 0 6px 20px rgba(30, 58, 138, 0.22);
+  }
+  .hp-cta-sub {
+    padding: 8px 14px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.18);
+    backdrop-filter: blur(8px);
+    color: #FFFFFF;
+    font-size: 11px;
+    font-weight: 500;
+    border: 1px solid rgba(255,255,255,0.28);
+  }
+
+  /* Pure white minimal lower strip */
+  .hp-lower {
+    background: #FFFFFF;
+    padding: 16px 22px 18px;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+  }
+  .hp-mini-card {
+    background: #F7F7F7;
+    border-radius: 12px;
+    padding: 11px 12px;
+    color: #111827;
+  }
+  .hp-mini-k {
+    font-family: var(--font-mono, monospace);
+    font-size: 8.5px;
+    color: #007AFF;
+    font-weight: 700;
+    margin-bottom: 3px;
+  }
+  .hp-mini-t { font-size: 11.5px; font-weight: 700; color: #000000; margin-bottom: 2px; }
+  .hp-mini-d { font-size: 9.5px; color: #636363; line-height: 1.4; }
+
+  /* ==================== 2. THREE TACTILE PORTAL LOGOS ==================== */
+  .logo-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+  }
+  @media (max-width: 600px) { .logo-grid { grid-template-columns: 1fr; } }
+  .logo-card {
+    background: var(--card, #FFFFFF);
+    border: 1px solid var(--border, #E5E7EB);
+    border-radius: 14px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .logo-stage {
+    height: 146px;
+    background: #FFFFFF;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    border-bottom: 1px solid #F1F5F9;
+  }
+  .logo-stage img {
+    width: 108px;
+    height: 108px;
+    object-fit: contain;
+  }
+  .logo-pill {
+    position: absolute;
+    top: 8px; left: 8px;
+    font-family: var(--font-mono, monospace);
+    font-size: 9.5px; font-weight: 700;
+    padding: 2px 8px; border-radius: 999px;
+    background: #F1F5F9; color: #334155;
+  }
+  .logo-pill.rec { background: #007AFF; color: #FFFFFF; }
+  .logo-bar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 11px;
+    background: #F8FAFC;
+    border-bottom: 1px solid #F1F5F9;
+  }
+  .nav-sample {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-family: Georgia, "Songti SC", serif;
+    font-size: 12px; font-weight: 700; color: #0F172A;
+  }
+  .nav-sample img { width: 20px; height: 20px; border-radius: 5px; object-fit: cover; }
+  .fav-sample {
+    width: 22px; height: 22px; border-radius: 6px; background: #FFFFFF;
+    border: 1px solid #E2E8F0; display: grid; place-items: center;
+  }
+  .fav-sample img { width: 15px; height: 15px; border-radius: 3px; object-fit: cover; }
+  .logo-meta { padding: 9px 11px 11px; }
+  .logo-name { font-size: 12px; font-weight: 700; color: var(--foreground, #111827); margin-bottom: 2px; }
+  .logo-desc { font-size: 10px; line-height: 1.45; color: var(--muted-foreground, #6B7280); }
+</style>
+</head>
+<body>
+<div class="stack">
+
+  <!-- 1. PORTAL HERO PREVIEW -->
+  <div>
+    <div class="sec-head">
+      <div class="sec-title">一、全新 Portal 风格首页预览（无悬浮画框 · 晨昏天幕自然过渡纯白）</div>
+      <div class="sec-sub">首屏开阔纯净，下方自然承接行程入口</div>
+    </div>
+    <div class="hero-preview-shell">
+      <div class="hero-sky">
+        <div class="hp-nav">
+          <div class="hp-brand">
+            <img src="D:/Route Atlas/docs/web/mockup/logo-portal-2.png" alt="Route Atlas" />
+            <span>Route Atlas</span>
+          </div>
+          <div class="hp-links">
+            <span class="pill">工作台</span>
+            <span>核心功能</span>
+            <span>登录</span>
+          </div>
+        </div>
+        <div class="hp-center">
+          <h1>把每一次多点出行，<br/>连成从容顺滑的路线</h1>
+          <p>支持自驾、骑行、步行与公交地铁换乘。输入多个目的地自动算路排顺，与同伴实时协同，一键导出分享。</p>
+          <div class="hp-cta-row">
+            <span class="hp-cta">开始规划路线</span>
+            <span class="hp-cta-sub">体验上海示例 →</span>
+          </div>
+        </div>
+      </div>
+      <div class="hp-lower">
+        <div class="hp-mini-card">
+          <div class="hp-mini-k">TRANSIT & ROAD</div>
+          <div class="hp-mini-t">四模态真实路径</div>
+          <div class="hp-mini-d">自驾、骑行、步行与公交地铁官方线路色精准呈现</div>
+        </div>
+        <div class="hp-mini-card">
+          <div class="hp-mini-k">CUSTOM LAYERS</div>
+          <div class="hp-mini-t">深度自定义地图层</div>
+          <div class="hp-mini-d">纯净路网、500m 可达圈、实时路况与跨天弧线</div>
+        </div>
+        <div class="hp-mini-card">
+          <div class="hp-mini-k">ACCOUNT & SYNC</div>
+          <div class="hp-mini-t">账号云同步与协同</div>
+          <div class="hp-mini-d">唯一用户名登录，访客行程一键归属、多端同步</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. THREE TACTILE PORTAL-STYLE LOGOS -->
+  <div>
+    <div class="sec-head">
+      <div class="sec-title">二、立体描边微质感新 Logo（3 选 1 · 呼应你的参考风格）</div>
+      <div class="sec-sub">钴蓝 3D 挤压外框 + 暖米纸感内底 + 指南针星标</div>
+    </div>
+    <div class="logo-grid">
+      <div class="logo-card">
+        <div class="logo-stage">
+          <span class="logo-pill">方案 1</span>
+          <img src="D:/Route Atlas/docs/web/mockup/logo-portal-1.png" alt="Logo 1" />
+        </div>
+        <div class="logo-bar">
+          <span class="nav-sample">
+            <img src="D:/Route Atlas/docs/web/mockup/logo-portal-1.png" alt="" />
+            Route Atlas
+          </span>
+          <span class="fav-sample"><img src="D:/Route Atlas/docs/web/mockup/logo-portal-1.png" alt="" /></span>
+        </div>
+        <div class="logo-meta">
+          <div class="logo-name">Logo 1 · 星轨徽章</div>
+          <div class="logo-desc">最接近参考图轮廓，斜向钴蓝徽章内镂空星标与轨迹</div>
+        </div>
+      </div>
+
+      <div class="logo-card">
+        <div class="logo-stage">
+          <span class="logo-pill rec">推荐 · 方案 2</span>
+          <img src="D:/Route Atlas/docs/web/mockup/logo-portal-2.png" alt="Logo 2" />
+        </div>
+        <div class="logo-bar">
+          <span class="nav-sample">
+            <img src="D:/Route Atlas/docs/web/mockup/logo-portal-2.png" alt="" />
+            Route Atlas
+          </span>
+          <span class="fav-sample"><img src="D:/Route Atlas/docs/web/mockup/logo-portal-2.png" alt="" /></span>
+        </div>
+        <div class="logo-meta">
+          <div class="logo-name">Logo 2 · S 型星途</div>
+          <div class="logo-desc">立体 S 路线串联起点圆环与终点四芒星，最贴合路线规划语义</div>
+        </div>
+      </div>
+
+      <div class="logo-card">
+        <div class="logo-stage">
+          <span class="logo-pill">方案 3</span>
+          <img src="D:/Route Atlas/docs/web/mockup/logo-portal-3.png" alt="Logo 3" />
+        </div>
+        <div class="logo-bar">
+          <span class="nav-sample">
+            <img src="D:/Route Atlas/docs/web/mockup/logo-portal-3.png" alt="" />
+            Route Atlas
+          </span>
+          <span class="fav-sample"><img src="D:/Route Atlas/docs/web/mockup/logo-portal-3.png" alt="" /></span>
+        </div>
+        <div class="logo-meta">
+          <div class="logo-name">Logo 3 · 菱格罗盘星</div>
+          <div class="logo-desc">饱满菱形地图罗盘 + 居中四芒星，小尺寸辨识度极稳</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>

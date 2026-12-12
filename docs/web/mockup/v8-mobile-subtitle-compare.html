@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    background: transparent !important;
+    color: var(--foreground, #111827);
+    font-family: var(--font-sans, "PingFang SC", "Inter", "Microsoft YaHei UI", system-ui, sans-serif);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .stack { display: flex; flex-direction: column; gap: 14px; }
+
+  .toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .toolbar-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--foreground, #0F172A);
+  }
+  .seg-group {
+    display: inline-flex;
+    background: var(--secondary, #F1F5F9);
+    border: 1px solid var(--border, #E2E8F0);
+    border-radius: 999px;
+    padding: 3px;
+    gap: 2px;
+  }
+  .seg-btn {
+    border: none;
+    background: transparent;
+    color: var(--muted-foreground, #64748B);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 4px 11px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: all 140ms ease;
+  }
+  .seg-btn.active {
+    background: var(--card, #FFFFFF);
+    color: var(--foreground, #0F172A);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.14);
+  }
+
+  .grid-3 {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+  }
+
+  .col-head {
+    margin-bottom: 8px;
+  }
+  .col-title {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--foreground, #0F172A);
+    margin-bottom: 2px;
+  }
+  .col-desc {
+    font-size: 10px;
+    color: var(--muted-foreground, #64748B);
+    line-height: 1.4;
+  }
+
+  .bezel {
+    background: #0B1120;
+    padding: 8px;
+    border-radius: 28px;
+    box-shadow: 0 16px 36px -16px rgba(15, 23, 42, 0.45);
+  }
+  .phone {
+    position: relative;
+    width: 100%;
+    height: 468px;
+    border-radius: 21px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    color: #FFFFFF;
+    background: var(--sky-grad, linear-gradient(180deg, #0B1126 0%, #151A42 38%, #222358 72%, #312B68 100%));
+  }
+  .vp-stars {
+    position: absolute;
+    inset: 0 0 44% 0;
+    background-image:
+      radial-gradient(1.2px 1.2px at 14% 16%, rgba(255,255,255,0.85) 50%, transparent 100%),
+      radial-gradient(1.4px 1.4px at 31% 11%, rgba(255,255,255,0.9) 50%, transparent 100%),
+      radial-gradient(1px 1px at 56% 15%, rgba(255,255,255,0.7) 50%, transparent 100%),
+      radial-gradient(1.3px 1.3px at 79% 12%, rgba(255,255,255,0.85) 50%, transparent 100%),
+      radial-gradient(1.2px 1.2px at 87% 25%, rgba(255,255,255,0.75) 50%, transparent 100%),
+      radial-gradient(1px 1px at 22% 28%, rgba(255,255,255,0.65) 50%, transparent 100%);
+    pointer-events: none;
+    z-index: 0;
+  }
+  .vp-art {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    height: 52%;
+    object-fit: cover;
+    object-position: 82% bottom;
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.65) 18%, black 35%);
+    mask-image: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.65) 18%, black 35%);
+    pointer-events: none;
+    z-index: 0;
+  }
+  .vp-veil {
+    position: absolute;
+    inset: 0;
+    background: var(--veil-grad, linear-gradient(to bottom, rgba(8, 12, 30, 0.24) 0%, rgba(18, 20, 52, 0.08) 46%, rgba(0, 0, 0, 0) 70%));
+    pointer-events: none;
+    z-index: 1;
+  }
+  .m-notch {
+    width: 58px;
+    height: 14px;
+    background: #070C18;
+    border-radius: 999px;
+    margin: 7px auto 0;
+    position: relative;
+    z-index: 3;
+  }
+  .m-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 12px 0;
+    position: relative;
+    z-index: 2;
+  }
+  .m-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-family: Georgia, "Songti SC", "Noto Serif SC", serif;
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .m-brand svg { width: 19px; height: 19px; border-radius: 5px; }
+  .m-actions { display: flex; align-items: center; gap: 5px; }
+  .m-login-pill {
+    font-size: 9.5px;
+    font-weight: 600;
+    padding: 3.5px 9px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.18);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    color: #FFFFFF;
+  }
+  .m-menu-btn {
+    width: 22px;
+    height: 22px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    background: rgba(255, 255, 255, 0.14);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .m-copy {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    padding: 28px 10px 0;
+    position: relative;
+    z-index: 2;
+  }
+  .m-copy h1 {
+    font-family: Georgia, "Songti SC", "Noto Serif SC", serif;
+    font-size: 19px;
+    font-weight: 500;
+    line-height: 1.3;
+    letter-spacing: -0.015em;
+    text-shadow: 0 2px 14px rgba(6, 12, 34, 0.34);
+    margin-bottom: 12px;
+  }
+
+  /* Option 1: True 2-line compact (matches 13px on 390px phone -> ~7.5px at 218px card scale) */
+  .sub-opt1 {
+    font-size: 8.1px;
+    line-height: 1.85;
+    letter-spacing: -0.01em;
+    color: rgba(255, 255, 255, 0.92);
+    margin-bottom: 20px;
+    white-space: nowrap;
+    text-shadow: 0 1px 8px rgba(6, 12, 34, 0.3);
+  }
+
+  /* Option 2: Editorial 2-stanza breathing (no trailing comma clutter) */
+  .sub-opt2 {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    font-size: 9.4px;
+    line-height: 1.56;
+    color: rgba(255, 255, 255, 0.92);
+    margin-bottom: 18px;
+    text-shadow: 0 1px 8px rgba(6, 12, 34, 0.3);
+  }
+  .sub-opt2 .stanza-2 {
+    color: rgba(255, 255, 255, 0.8);
+    font-size: 8.8px;
+  }
+
+  /* Option 3: Core lead + subtle feature dots pill row */
+  .sub-opt3-lead {
+    font-size: 10px;
+    line-height: 1.6;
+    color: rgba(255, 255, 255, 0.94);
+    margin-bottom: 11px;
+    text-shadow: 0 1px 8px rgba(6, 12, 34, 0.3);
+  }
+  .sub-opt3-chips {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.13);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    backdrop-filter: blur(8px);
+    font-size: 8px;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.94);
+    margin-bottom: 18px;
+    white-space: nowrap;
+  }
+  .sub-opt3-chips .dot { opacity: 0.55; }
+
+  .cta-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 7.5px 22px;
+    border-radius: 999px;
+    background: #FFFFFF;
+    color: #0F172A;
+    font-size: 10.5px;
+    font-weight: 600;
+    box-shadow: 0 8px 20px rgba(6, 12, 34, 0.32);
+  }
+
+  .m-home-bar {
+    position: absolute;
+    bottom: 6px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 72px;
+    height: 3.5px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.7);
+    z-index: 3;
+  }
+
+  .hidden-img { display: none; }
+</style>
+</head>
+<body>
+<div class="stack">
+  <img class="hidden-img" id="src-night" src="D:/Route Atlas/docs/web/mockup/hero-portal-night-2-preview.jpg" alt="" />
+  <img class="hidden-img" id="src-day" src="D:/Route Atlas/docs/web/mockup/hero-portal-sky-preview.jpg" alt="" />
+
+  <div class="toolbar">
+    <span class="toolbar-title">手机端副标题排版 3 选 1（已应用：两行无逗号主标题 + 黑夜 B 极光萤火谷）</span>
+    <div class="seg-group">
+      <button class="seg-btn active" id="btn-night" onclick="setMode('night')">✨ 黑夜 B</button>
+      <button class="seg-btn" id="btn-day" onclick="setMode('day')">☀️ 白天版</button>
+    </div>
+  </div>
+
+  <div class="grid-3">
+
+    <!-- OPTION 1 -->
+    <div>
+      <div class="col-head">
+        <div class="col-title">方案 1 · 紧凑双行（与桌面一致）</div>
+        <div class="col-desc">390px 实机 13px 刚好两整行，结构最克制规整</div>
+      </div>
+      <div class="bezel">
+        <div class="phone js-phone">
+          <div class="vp-stars"></div>
+          <img class="vp-art js-art" src="D:/Route Atlas/docs/web/mockup/hero-portal-night-2-preview.jpg" alt="" />
+          <div class="vp-veil"></div>
+          <div class="m-notch"></div>
+          <div class="m-nav">
+            <div class="m-brand">
+              <svg viewBox="0 0 64 64" fill="none"><rect width="64" height="64" rx="18" fill="#FFFFFF"/><g transform="rotate(-30 32 32)"><ellipse cx="32" cy="32" rx="22" ry="11.5" fill="#3B62E6"/></g><path d="M32 21.5 C32.6 28.2 35.8 31.4 42.5 32 C35.8 32.6 32.6 35.8 32 42.5 C31.4 35.8 28.2 32.6 21.5 32 C28.2 31.4 31.4 28.2 32 21.5 Z" fill="#FFFFFF"/></svg>
+              <span>Route Atlas</span>
+            </div>
+            <div class="m-actions">
+              <span class="m-login-pill">登录</span>
+              <span class="m-menu-btn"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#FFF" stroke-width="2.2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg></span>
+            </div>
+          </div>
+          <div class="m-copy">
+            <h1>每一次路线规划<br/>都值得更加从容</h1>
+            <p class="sub-opt1">
+              从日常通勤到跨城探索，把零散的坐标整理成清晰的动线。<br/>
+              自驾与轨交自由切换，和同行的伙伴实时同步，导出即走。
+            </p>
+            <div class="cta-pill">开启新路线</div>
+          </div>
+          <div class="m-home-bar"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- OPTION 2 -->
+    <div>
+      <div class="col-head">
+        <div class="col-title">方案 2 · 双段呼吸 + 主次明暗</div>
+        <div class="col-desc">去掉行尾标点毛刺，两句之间留呼吸间距并分明暗</div>
+      </div>
+      <div class="bezel">
+        <div class="phone js-phone">
+          <div class="vp-stars"></div>
+          <img class="vp-art js-art" src="D:/Route Atlas/docs/web/mockup/hero-portal-night-2-preview.jpg" alt="" />
+          <div class="vp-veil"></div>
+          <div class="m-notch"></div>
+          <div class="m-nav">
+            <div class="m-brand">
+              <svg viewBox="0 0 64 64" fill="none"><rect width="64" height="64" rx="18" fill="#FFFFFF"/><g transform="rotate(-30 32 32)"><ellipse cx="32" cy="32" rx="22" ry="11.5" fill="#3B62E6"/></g><path d="M32 21.5 C32.6 28.2 35.8 31.4 42.5 32 C35.8 32.6 32.6 35.8 32 42.5 C31.4 35.8 28.2 32.6 21.5 32 C28.2 31.4 31.4 28.2 32 21.5 Z" fill="#FFFFFF"/></svg>
+              <span>Route Atlas</span>
+            </div>
+            <div class="m-actions">
+              <span class="m-login-pill">登录</span>
+              <span class="m-menu-btn"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#FFF" stroke-width="2.2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg></span>
+            </div>
+          </div>
+          <div class="m-copy">
+            <h1>每一次路线规划<br/>都值得更加从容</h1>
+            <div class="sub-opt2">
+              <div>从日常通勤到跨城探索<br/>把零散的坐标整理成清晰的动线</div>
+              <div class="stanza-2">自驾与轨交自由切换<br/>和同行的伙伴实时同步 · 导出即走</div>
+            </div>
+            <div class="cta-pill">开启新路线</div>
+          </div>
+          <div class="m-home-bar"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- OPTION 3 -->
+    <div>
+      <div class="col-head">
+        <div class="col-title">方案 3 · 视觉分层 + 玻璃特征条（推荐）</div>
+        <div class="col-desc">第一句大方易读，第二句收拢为极简玻璃胶囊条</div>
+      </div>
+      <div class="bezel">
+        <div class="phone js-phone">
+          <div class="vp-stars"></div>
+          <img class="vp-art js-art" src="D:/Route Atlas/docs/web/mockup/hero-portal-night-2-preview.jpg" alt="" />
+          <div class="vp-veil"></div>
+          <div class="m-notch"></div>
+          <div class="m-nav">
+            <div class="m-brand">
+              <svg viewBox="0 0 64 64" fill="none"><rect width="64" height="64" rx="18" fill="#FFFFFF"/><g transform="rotate(-30 32 32)"><ellipse cx="32" cy="32" rx="22" ry="11.5" fill="#3B62E6"/></g><path d="M32 21.5 C32.6 28.2 35.8 31.4 42.5 32 C35.8 32.6 32.6 35.8 32 42.5 C31.4 35.8 28.2 32.6 21.5 32 C28.2 31.4 31.4 28.2 32 21.5 Z" fill="#FFFFFF"/></svg>
+              <span>Route Atlas</span>
+            </div>
+            <div class="m-actions">
+              <span class="m-login-pill">登录</span>
+              <span class="m-menu-btn"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#FFF" stroke-width="2.2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg></span>
+            </div>
+          </div>
+          <div class="m-copy">
+            <h1>每一次路线规划<br/>都值得更加从容</h1>
+            <p class="sub-opt3-lead">
+              从日常通勤到跨城探索<br/>
+              把零散的坐标整理成清晰的动线
+            </p>
+            <div class="sub-opt3-chips">
+              <span>自驾与轨交切换</span>
+              <span class="dot">·</span>
+              <span>同行实时同步</span>
+              <span class="dot">·</span>
+              <span>导出即走</span>
+            </div>
+            <div class="cta-pill">开启新路线</div>
+          </div>
+          <div class="m-home-bar"></div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+const MODES = {
+  night: {
+    imgId: "src-night",
+    sky: "linear-gradient(180deg, #0B1126 0%, #151A42 38%, #222358 72%, #312B68 100%)",
+    veil: "linear-gradient(to bottom, rgba(8, 12, 30, 0.24) 0%, rgba(18, 20, 52, 0.08) 46%, rgba(0, 0, 0, 0) 70%)"
+  },
+  day: {
+    imgId: "src-day",
+    sky: "linear-gradient(180deg, #4774F1 0%, #5982F4 26%, #748EF5 52%, #9A9DF4 76%, #C5B3EB 100%)",
+    veil: "linear-gradient(to bottom, rgba(49, 82, 198, 0.14) 0%, rgba(90, 96, 210, 0.05) 44%, rgba(0, 0, 0, 0) 68%)"
+  }
+};
+function setMode(m) {
+  const cfg = MODES[m];
+  const src = document.getElementById(cfg.imgId).src;
+  document.querySelectorAll(".js-art").forEach(img => { img.src = src; });
+  document.querySelectorAll(".js-phone").forEach(el => {
+    el.style.setProperty("--sky-grad", cfg.sky);
+    el.style.setProperty("--veil-grad", cfg.veil);
+  });
+  document.getElementById("btn-night").classList.toggle("active", m === "night");
+  document.getElementById("btn-day").classList.toggle("active", m === "day");
+}
+</script>
+</body>
+</html>
